@@ -7,17 +7,24 @@ export function signToken(user) {
   });
 }
 
+function cookieOpts() {
+  const isProd = process.env.NODE_ENV === 'production';
+  return {
+    httpOnly: true,
+    sameSite: isProd ? 'none' : 'lax',
+    secure: isProd,
+  };
+}
+
 export function setAuthCookie(res, user) {
   res.cookie('token', signToken(user), {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
+    ...cookieOpts(),
     maxAge: 7 * 24 * 3600 * 1000,
   });
 }
 
 export function clearAuthCookie(res) {
-  res.clearCookie('token', { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production' });
+  res.clearCookie('token', cookieOpts());
 }
 
 function readToken(req) {

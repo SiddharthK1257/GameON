@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { UserPlus, UserX, Clock, Gamepad2, Star, MessageSquare, Ban, Check, X, Settings as SettingsIcon } from 'lucide-react';
-import { api, getErrorMessage, formatPlaytime, formatDate, timeAgo } from '../lib/api';
+import { api, mediaUrl, getErrorMessage, formatPlaytime, formatDate, timeAgo } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useToast } from '../App';
 import { Loading, ErrorState, EmptyState, Avatar } from '../components/layout';
@@ -82,7 +82,7 @@ export default function ProfilePage() {
     <div className="animate-fadeUp">
       {/* Banner */}
       <div className="relative h-40 md:h-56 bg-gradient-to-r from-accent-dim/40 via-ink-800 to-neon-blue/20">
-        {u.bannerUrl && <img src={u.bannerUrl} alt="" className="absolute inset-0 w-full h-full object-cover" />}
+        {u.bannerUrl && <img src={mediaUrl(u.bannerUrl)} alt="" className="absolute inset-0 w-full h-full object-cover" />}
         <div className="absolute inset-0 bg-gradient-to-t from-ink-950 to-transparent" />
       </div>
 

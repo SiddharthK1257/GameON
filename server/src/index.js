@@ -47,7 +47,7 @@ const server = http.createServer(app);
 app.set('trust proxy', 1);
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 app.use(cors({
-  origin: (process.env.CLIENT_URL || 'http://localhost:5173').split(','),
+  origin: (process.env.CLIENT_URL || 'http://localhost:5173').split(',').map((s) => s.trim()).filter(Boolean),
   credentials: true,
 }));
 app.use(express.json({ limit: '1mb' }));

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { ThumbsUp, MessageSquare, Share2, Flag, Plus, Users, Flame, ImagePlus } from 'lucide-react';
-import { api, getErrorMessage, timeAgo } from '../lib/api';
+import { api, mediaUrl, getErrorMessage, timeAgo } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { getSocket } from '../lib/socket';
 import { useToast } from '../App';
@@ -233,7 +233,7 @@ export function PostCard({ post }: { post: Post }) {
       {(post.images?.length ?? 0) > 0 && (
         <div className={`mt-3 grid gap-2 ${(post.images?.length ?? 0) > 1 ? 'grid-cols-2' : ''}`}>
           {post.images!.map((src, i) => (
-            <img key={i} src={src} alt="" loading="lazy" className="rounded-lg w-full object-cover max-h-80" />
+            <img key={i} src={mediaUrl(src)} alt="" loading="lazy" className="rounded-lg w-full object-cover max-h-80" />
           ))}
         </div>
       )}

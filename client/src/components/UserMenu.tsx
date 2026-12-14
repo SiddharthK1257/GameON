@@ -1,12 +1,12 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../lib/auth';
-import { api } from '../lib/api';
+import { api, mediaUrl } from '../lib/api';
 
 export function Avatar({ user, size = 36 }: { user?: { avatarUrl?: string; username: string; displayName?: string } | null; size?: number }) {
   const initial = (user?.displayName || user?.username || '?').charAt(0).toUpperCase();
   return user?.avatarUrl ? (
-    <img src={user.avatarUrl} alt={user.username} width={size} height={size} className="rounded-full object-cover" style={{ width: size, height: size }} />
+    <img src={mediaUrl(user.avatarUrl)} alt={user.username} width={size} height={size} className="rounded-full object-cover" style={{ width: size, height: size }} />
   ) : (
     <div
       className="rounded-full bg-gradient-to-br from-accent to-neon-blue flex items-center justify-center text-white font-bold select-none"

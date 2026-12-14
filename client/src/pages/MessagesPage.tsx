@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Send, ImagePlus, Users } from 'lucide-react';
-import { api, getErrorMessage, timeAgo } from '../lib/api';
+import { api, mediaUrl, getErrorMessage, timeAgo } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { getSocket } from '../lib/socket';
 import { useToast } from '../App';
@@ -201,7 +201,7 @@ function ChatPanel({ conversation, meId, onlineIds }: { conversation: Conversati
                   <p className="text-[10px] font-semibold opacity-70 mb-0.5">{sender?.displayName || sender?.username}</p>
                 )}
                 {m.image
-                  ? <img src={m.image} alt="" className="rounded-lg max-w-60" />
+                  ? <img src={mediaUrl(m.image)} alt="" className="rounded-lg max-w-60" />
                   : <p className="text-sm whitespace-pre-line break-words">{m.body}</p>}
                 <p className={`text-[10px] mt-0.5 text-right ${mine ? 'text-white/60' : 'text-slate-500'}`}>
                   {new Date(m.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}

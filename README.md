@@ -129,8 +129,12 @@ npm --workspace=client run dev
 ```
 
 - **Frontend**: `http://localhost:5173`
-- **Backend API**: `http://localhost:4000`
+- **Backend API**: `http://localhost:4000` (Production Render API: `https://gameon-lr4t.onrender.com`)
 - **Health Check**: `GET http://localhost:4000/api/health`
+
+### Deployment Notes (Render Backend + Frontend Hosting)
+- Production client builds read `VITE_API_URL` from [`client/.env.production`](client/.env.production) (configured to `https://gameon-lr4t.onrender.com`).
+- On Render, set `CLIENT_URL` in your backend environment variables to your deployed frontend URL (comma-separated if multiple) so CORS and Socket.IO allow requests from your frontend, and keep `NODE_ENV=production` so cross-site auth cookies (`SameSite=None; Secure`) work across origins.
 
 ---
 

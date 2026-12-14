@@ -1,9 +1,25 @@
 import axios from 'axios';
 
+export const API_ORIGIN = (
+  import.meta.env.VITE_API_URL ||
+  (import.meta.env.PROD ? 'https://gameon-lr4t.onrender.com' : '')
+).replace(/\/+$/, '');
+
 export const api = axios.create({
-  baseURL: '/api',
+  baseURL: `${API_ORIGIN}/api`,
   withCredentials: true,
 });
+
+export function apiUrl(path: string): string {
+  const clean = path.startsWith('/') ? path : `/${path}`;
+  return `${API_ORIGIN}/api${clean}`;
+}
+
+export function mediaUrl(src?: string): string {
+  if (!src) return '';
+  if (src.startsWith('/uploads/')) return `${API_ORIGIN}${src}`;
+  return src;
+}
 
 export function getErrorMessage(err: unknown): string {
   if (axios.isAxiosError(err)) {

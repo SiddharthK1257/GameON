@@ -1,7 +1,7 @@
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { CheckCircle2, XCircle, Download, Gamepad2 } from 'lucide-react';
-import { api, formatINR, formatDate } from '../lib/api';
+import { api, apiUrl, formatINR, formatDate } from '../lib/api';
 import { Loading, ErrorState } from '../components/layout';
 import type { Order } from '../lib/types';
 
@@ -59,7 +59,7 @@ export default function OrderSuccessPage() {
             <div className="flex gap-2 justify-center mt-6">
               <Link to="/library" className="btn-primary">Go to Library</Link>
               {order.status === 'paid' && (
-                <a href={`/api/orders/${order._id}/invoice`} className="btn-secondary" download>
+                <a href={apiUrl(`/orders/${order._id}/invoice`)} className="btn-secondary" download>
                   <Download size={14} /> Invoice
                 </a>
               )}

@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Download, HardDrive, CircleCheck, CircleDashed, RefreshCcw, MonitorDown, Info, ExternalLink,
 } from 'lucide-react';
-import { api, getErrorMessage, formatDate } from '../lib/api';
+import { api, apiUrl, getErrorMessage, formatDate } from '../lib/api';
 import { useToast } from '../App';
 import { Loading, ErrorState, EmptyState } from '../components/layout';
 import type { DownloadItem } from '../components/types-extra';
@@ -135,7 +135,7 @@ function DownloadRow({ item, onStatus }: { item: DownloadItem; onStatus: (status
             <button className="btn-ghost text-xs" onClick={() => { onStatus('not_installed'); setDirOpen(false); }}>Reset to Not Installed</button>
             <a
               className="btn-ghost text-xs"
-              href={`/api/downloads/${item.gameId}/manifest`}
+              href={apiUrl(`/downloads/${item.gameId}/manifest`)}
               target="_blank"
               rel="noreferrer"
             >

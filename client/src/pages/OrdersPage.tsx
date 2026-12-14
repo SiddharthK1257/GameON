@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, Undo2 } from 'lucide-react';
-import { api, getErrorMessage, formatINR, formatDate } from '../lib/api';
+import { api, apiUrl, getErrorMessage, formatINR, formatDate } from '../lib/api';
 import { useToast } from '../App';
 import { Loading, ErrorState, EmptyState } from '../components/layout';
 import type { Order } from '../lib/types';
@@ -74,7 +74,7 @@ function OrderCard({ order }: { order: Order }) {
       <div className="mt-3 flex flex-wrap gap-2 text-xs">
         {order.status === 'paid' && (
           <>
-            <a href={`/api/orders/${order._id}/invoice`} className="btn-ghost px-2 py-1" download>
+            <a href={apiUrl(`/orders/${order._id}/invoice`)} className="btn-ghost px-2 py-1" download>
               <Download size={12} /> Invoice
             </a>
             <button onClick={() => setShowRefund((v) => !v)} className="btn-ghost px-2 py-1 text-amber-300">
