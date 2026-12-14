@@ -14,6 +14,7 @@ dotenv.config({ path: path.resolve(__dirname, '../.env') });
 dotenv.config();
 
 import { connectDB } from './config/db.js';
+import { getAllowedOrigins } from './config/cors.js';
 import { initRealtime } from './services/realtime.js';
 import { notFound, errorHandler } from './middleware/error.js';
 import { sanitize } from './middleware/sanitize.js';
@@ -47,7 +48,7 @@ const server = http.createServer(app);
 app.set('trust proxy', 1);
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 app.use(cors({
-  origin: (process.env.CLIENT_URL || 'http://localhost:5173').split(',').map((s) => s.trim()).filter(Boolean),
+  origin: getAllowedOrigins(),
   credentials: true,
 }));
 app.use(express.json({ limit: '1mb' }));

@@ -2,15 +2,15 @@ import { Server } from 'socket.io';
 import jwt from 'jsonwebtoken';
 import { User } from '../models/user.js';
 import Notification from '../models/notification.js';
+import { getAllowedOrigins } from '../config/cors.js';
 
 let io = null;
 // userId -> Set<socketId>
 const online = new Map();
 
 export function initRealtime(server) {
-  const origins = (process.env.CLIENT_URL || 'http://localhost:5173').split(',').map((s) => s.trim()).filter(Boolean);
   io = new Server(server, {
-    cors: { origin: origins, credentials: true },
+    cors: { origin: getAllowedOrigins(), credentials: true },
   });
 
   io.use((socket, next) => {

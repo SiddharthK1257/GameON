@@ -8,7 +8,7 @@ export function signToken(user) {
 }
 
 function cookieOpts() {
-  const isProd = process.env.NODE_ENV === 'production';
+  const isProd = process.env.NODE_ENV === 'production' || process.env.RENDER === 'true';
   return {
     httpOnly: true,
     sameSite: isProd ? 'none' : 'lax',
