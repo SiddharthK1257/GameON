@@ -1,0 +1,216 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* GameON futuristic theme tokens — one shared design system */
+    --go-bg-deep: #05060b;
+    --go-bg-navy: #0a0e1c;
+    --go-bg-raise: #101527;
+    --go-neon-blue: #38bdf8;
+    --go-neon-violet: #8b5cf6;
+    --go-neon-pink: #f472b6;
+    --go-grid-line: rgba(99, 132, 255, 0.055);
+    --go-glow-soft: rgba(56, 189, 248, 0.1);
+  }
+  html {
+    @apply antialiased;
+  }
+  body {
+    @apply text-slate-200 font-sans;
+    background-color: var(--go-bg-deep);
+  }
+  ::selection {
+    @apply bg-accent/40 text-white;
+  }
+  /* thin dark scrollbars */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #2a2e3a transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  *::-webkit-scrollbar-thumb {
+    @apply bg-ink-600 rounded-full;
+  }
+  /* respect reduced-motion: freeze the slow ambient drifts */
+  @media (prefers-reduced-motion: reduce) {
+    .go-bg-layer, .go-grid-layer, .go-glow-orb {
+      animation: none !important;
+    }
+  }
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:opacity-50 disabled:pointer-events-none;
+  }
+  .btn-primary {
+    @apply btn bg-accent text-white hover:bg-accent-dim shadow-glow;
+  }
+  .btn-secondary {
+    @apply btn bg-ink-700 text-slate-100 hover:bg-ink-600 border border-ink-600;
+  }
+  .btn-ghost {
+    @apply btn text-slate-300 hover:bg-ink-700 hover:text-white;
+  }
+  .btn-danger {
+    @apply btn bg-rose-600/90 text-white hover:bg-rose-600;
+  }
+  .card {
+    @apply bg-ink-850 border border-ink-700 rounded-xl;
+  }
+  .input {
+    @apply w-full rounded-lg bg-ink-800 border border-ink-600 px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-accent/70 focus:ring-1 focus:ring-accent/50;
+  }
+  .label {
+    @apply block text-xs font-medium text-slate-400 mb-1.5;
+  }
+  .chip {
+    @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium;
+  }
+  .glass {
+    @apply bg-ink-850/70 backdrop-blur-md border border-ink-700/60;
+  }
+}
+
+/* ============================================================
+   Global futuristic background — shared by every page.
+   Purely decorative layers sit at z-0 behind all content
+   (main content is z-10). Uses CSS only: no JS per frame, no
+   canvas, no images — cheap to render, consistent everywhere.
+   ============================================================ */
+.go-bg-root {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(1200px 700px at 85% -10%, rgba(139, 92, 246, 0.13), transparent 60%),
+    radial-gradient(1000px 600px at -10% 25%, rgba(56, 189, 248, 0.09), transparent 55%),
+    radial-gradient(900px 700px at 50% 115%, rgba(139, 92, 246, 0.1), transparent 60%),
+    linear-gradient(180deg, var(--go-bg-navy) 0%, var(--go-bg-deep) 55%, #040409 100%);
+}
+
+/* faint perspective grid — a single pre-baked CSS gradient, no runtime cost */
+.go-grid-layer {
+  position: absolute;
+  inset: -20% -10%;
+  background-image:
+    linear-gradient(var(--go-grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--go-grid-line) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(ellipse 90% 70% at 50% 20%, black 30%, transparent 75%);
+  -webkit-mask-image: radial-gradient(ellipse 90% 70% at 50% 20%, black 30%, transparent 75%);
+  animation: goGridDrift 90s linear infinite;
+}
+@keyframes goGridDrift {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(-56px, -56px, 0); }
+}
+
+/* soft ambient light orbs — very low alpha so artwork stays the focus */
+.go-glow-orb {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(90px);
+  opacity: 0.55;
+  will-change: transform;
+}
+.go-glow-orb--a {
+  width: 480px; height: 480px; top: -160px; right: 8%;
+  background: radial-gradient(circle, rgba(139, 92, 246, 0.16), transparent 70%);
+  animation: goOrbA 34s ease-in-out infinite alternate;
+}
+.go-glow-orb--b {
+  width: 420px; height: 420px; bottom: -140px; left: 4%;
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.13), transparent 70%);
+  animation: goOrbB 42s ease-in-out infinite alternate;
+}
+.go-glow-orb--c {
+  width: 320px; height: 320px; top: 38%; left: 46%;
+  background: radial-gradient(circle, rgba(244, 114, 182, 0.07), transparent 70%);
+  animation: goOrbA 50s ease-in-out infinite alternate-reverse;
+}
+@keyframes goOrbA {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to { transform: translate3d(-70px, 50px, 0) scale(1.12); }
+}
+@keyframes goOrbB {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to { transform: translate3d(80px, -40px, 0) scale(1.08); }
+}
+
+/* Christmas theme: same structure, colder hue */
+.theme-christmas .go-bg-root {
+  background:
+    radial-gradient(1200px 700px at 85% -10%, rgba(96, 165, 250, 0.14), transparent 60%),
+    radial-gradient(1000px 600px at -10% 25%, rgba(125, 211, 252, 0.1), transparent 55%),
+    radial-gradient(900px 700px at 50% 115%, rgba(74, 222, 128, 0.07), transparent 60%),
+    linear-gradient(180deg, #081120 0%, var(--go-bg-deep) 55%, #040409 100%);
+}
+
+/* --- Category artwork card (Steam-style) --- */
+.go-cat-card {
+  position: relative;
+  display: block;
+  border-radius: 0.75rem;
+  overflow: hidden;
+  background-color: #141824;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  transition: transform 0.3s ease, box-shadow 0.3s ease, border-color 0.3s ease;
+}
+.go-cat-card img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.45s cubic-bezier(0.22, 0.61, 0.36, 1), opacity 0.45s ease;
+}
+.go-cat-card:hover {
+  border-color: rgba(139, 92, 246, 0.65);
+  box-shadow:
+    0 0 0 1px rgba(139, 92, 246, 0.35),
+    0 0 22px rgba(139, 92, 246, 0.28),
+    0 8px 30px rgba(0, 0, 0, 0.55);
+}
+.go-cat-card:hover img {
+  transform: scale(1.07);
+}
+.go-cat-overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(4, 6, 12, 0.18) 0%, rgba(4, 6, 12, 0.34) 45%, rgba(4, 6, 12, 0.88) 100%);
+  transition: background 0.3s ease;
+}
+.go-cat-card:hover .go-cat-overlay {
+  background: linear-gradient(180deg, rgba(4, 6, 12, 0.1) 0%, rgba(4, 6, 12, 0.24) 45%, rgba(4, 6, 12, 0.84) 100%);
+}
+.go-cat-name {
+  position: absolute;
+  left: 0.75rem;
+  right: 0.75rem;
+  bottom: 0.6rem;
+  font-weight: 700;
+  color: #fff;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
+  letter-spacing: 0.01em;
+}
+@media (prefers-reduced-motion: reduce) {
+  .go-cat-card img, .go-cat-card, .go-cat-overlay { transition: none; }
+  .go-cat-card:hover img { transform: none; }
+}
+
+/* --- screenshot lightbox --- */
+.go-lightbox {
+  animation: goLightboxIn 0.18s ease-out both;
+}
+@keyframes goLightboxIn {
+  from { opacity: 0; transform: scale(0.985); }
+  to { opacity: 1; transform: scale(1); }
+}
