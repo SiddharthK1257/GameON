@@ -20,6 +20,15 @@ function poolConfig(database) {
     dateStrings: false,
     decimalNumbers: true,
     charset: 'utf8mb4',
+    connectTimeout: 20000,
+    // Hosted MySQL providers (Aiven, PlanetScale, TiDB Cloud, …) require
+    // TLS with certificate verification. Set DB_SSL=true; if the provider
+    // uses its own CA (Aiven does), also set DB_SSL_CA to its PEM certificate
+    // (with literal \n escapes is fine). Without DB_SSL_CA, Node verifies
+    // against public roots.
+    ...(process.env.DB_SSL === 'true'
+      ? { ssl: process.env.DB_SSL_CA ? { ca: process.env.DB_SSL_CA.replace(/\\n/g, '\n') } : {} }
+      : {}),
   };
 }
 
