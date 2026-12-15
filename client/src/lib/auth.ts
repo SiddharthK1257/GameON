@@ -30,3 +30,12 @@ export const useAuth = create<AuthState>((set) => ({
     }
   },
 }));
+
+// Clear stale user state when any protected request comes back 401 (expired
+// session). Registered once after the store exists.
+if (typeof window !== 'undefined') {
+  window.addEventListener('gameon:unauthorized', () => {
+    const s = useAuth.getState();
+    if (s.user) s.setUser(null);
+  });
+}

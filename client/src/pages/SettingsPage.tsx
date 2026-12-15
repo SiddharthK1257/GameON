@@ -37,12 +37,15 @@ export default function SettingsPage() {
 
   // ---- profile form ----
   const [displayName, setDisplayName] = useState('');
+  const [username, setUsername] = useState('');
   const [bio, setBio] = useState('');
   const [country, setCountry] = useState('');
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
+  const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
   useEffect(() => {
     if (u && loadedFor !== u.id) {
       setDisplayName(u.displayName || '');
+      setUsername(u.username || '');
       setBio(u.bio || '');
       setCountry(u.country || '');
       setLoadedFor(u.id);
@@ -50,7 +53,11 @@ export default function SettingsPage() {
   }, [u, loadedFor]);
 
   const saveProfile = useMutation({
-    mutationFn: () => api.put('/auth/me', { displayName, bio, country }),
+    mutationFn: () => {
+      const uname = username.trim().toLowerCase();
+      if (!/^[a-z0-9_]{3,20}$/.test(uname)) throw new Error('Username must be 3-20 chars: lowercase letters, numbers, underscores');
+      return api.put('/auth/me', { displayName, bio, country, username: uname });
+    },
     onSuccess: () => {
       toast('Profile saved', 'success');
       qc.invalidateQueries({ queryKey: ['me'] });
@@ -69,10 +76,15 @@ export default function SettingsPage() {
       fd.append(kind, file);
       return api.post(`/auth/${kind}`, fd, { headers: { 'Content-Type': 'multipart/form-data' } });
     },
+    onMutate: ({ file }) => {
+      if (avatarPreview) URL.revokeObjectURL(avatarPreview);
+      setAvatarPreview(URL.createObjectURL(file));
+    },
     onSuccess: (res) => {
       const patch = res.data.avatarUrl ? { avatarUrl: res.data.avatarUrl } : { bannerUrl: res.data.bannerUrl };
       api.put('/auth/me', patch).then(() => {
         toast('Image updated', 'success');
+        setAvatarPreview(null);
         qc.invalidateQueries({ queryKey: ['me'] });
         fetchUser();
       });
@@ -212,7 +224,11 @@ export default function SettingsPage() {
           {section === 'profile' && (
             <div className="card p-6 space-y-5">
               <div className="flex items-center gap-4">
-                <Avatar user={u} size={72} />
+                {avatarPreview ? (
+                  <img src={avatarPreview} alt="Avatar preview" className="rounded-full object-cover" style={{ width: 72, height: 72 }} />
+                ) : (
+                  <Avatar user={u} size={72} />
+                )}
                 <div>
                   <p className="text-sm font-semibold text-white">{u.displayName || u.username}</p>
                   <p className="text-xs text-slate-500">@{u.username}</p>
@@ -232,6 +248,11 @@ export default function SettingsPage() {
               <div>
                 <label className="label">Display name</label>
                 <input className="input" value={displayName} onChange={(e) => setDisplayName(e.target.value)} maxLength={40} />
+              </div>
+              <div>
+                <label className="label">Username</label>
+                <input className="input" value={username} onChange={(e) => setUsername(e.target.value.toLowerCase())} maxLength={20} placeholder="3-20 chars: letters, numbers, underscores" />
+                <p className="text-[11px] text-slate-500 mt-1">Your profile URL will update to /u/{username || '…'}</p>
               </div>
               <div>
                 <label className="label">Bio</label>

@@ -55,11 +55,12 @@ export default function StorePage({ discoverMode = false }: { discoverMode?: boo
     queryFn: () => api.get('/games', { params }).then((r) => r.data),
   });
 
-  const setParam = (key: string, val: string | null) => {
+  const setParam = (key: string, val: string | null, { keepPage = false }: { keepPage?: boolean } = {}) => {
     const next = new URLSearchParams(sp);
     if (val === null || val === '') next.delete(key);
     else next.set(key, val);
-    next.delete('page');
+    // changing a filter resets to page 1; explicit page changes keep their value
+    if (!keepPage && key !== 'page') next.delete('page');
     setSp(next);
   };
   const toggleCat = (slug: string) => {
@@ -174,18 +175,24 @@ export default function StorePage({ discoverMode = false }: { discoverMode?: boo
                 {games.map((g) => <GameCard key={g._id} game={g} />)}
               </div>
               {pages > 1 && (
-                <div className="flex justify-center gap-1.5 mt-8">
-                  <button disabled={page <= 1} onClick={() => setParam('page', String(page - 1))} className="btn-secondary px-3 py-1.5 text-xs">Prev</button>
-                  {[...Array(Math.min(pages, 7))].map((_, i) => {
-                    const p = i + 1;
-                    return (
-                      <button key={p} onClick={() => setParam('page', String(p))}
+                <div className="flex justify-center gap-1.5 mt-8 flex-wrap">
+                  <button disabled={page <= 1} onClick={() => { setParam('page', String(page - 1), { keepPage: true }); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="btn-secondary px-3 py-1.5 text-xs">Prev</button>
+                  {(() => {
+                    // sliding window centred on the current page so page 8+ stays navigable
+                    const span = 7;
+                    let start = Math.max(1, page - 3);
+                    const end = Math.min(pages, start + span - 1);
+                    start = Math.max(1, end - span + 1);
+                    const out: number[] = [];
+                    for (let p = start; p <= end; p++) out.push(p);
+                    return out.map((p) => (
+                      <button key={p} onClick={() => { setParam('page', String(p), { keepPage: true }); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
                         className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${p === page ? 'bg-accent text-white' : 'bg-ink-800 text-slate-400 hover:text-white'}`}>
                         {p}
                       </button>
-                    );
-                  })}
-                  <button disabled={page >= pages} onClick={() => setParam('page', String(page + 1))} className="btn-secondary px-3 py-1.5 text-xs">Next</button>
+                    ));
+                  })()}
+                  <button disabled={page >= pages} onClick={() => { setParam('page', String(page + 1), { keepPage: true }); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="btn-secondary px-3 py-1.5 text-xs">Next</button>
                 </div>
               )}
             </>

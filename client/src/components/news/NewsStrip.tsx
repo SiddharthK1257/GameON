@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Megaphone, ArrowRight, Sparkles } from 'lucide-react';
 import { api, timeAgo } from '../../lib/api';
 import { BADGE_STYLE } from './AnnouncementPopup';
+import { SantaAnimation } from '../seasonal/Santa';
 
 // Homepage strip of the latest official announcements.
 export function NewsStrip() {
@@ -16,7 +17,8 @@ export function NewsStrip() {
   if (!announcements.length) return null;
 
   return (
-    <section className="mx-auto max-w-7xl px-4 mt-10">
+    <section className="mx-auto max-w-7xl px-4 mt-10 relative">
+      <SantaAnimation className="absolute -top-24 right-2 sm:right-8 w-24 sm:w-32 z-20" />
       <div className="flex items-center justify-between mb-3">
         <h2 className="font-display text-lg font-bold text-white flex items-center gap-2">
           <Megaphone size={18} className="text-accent-soft" /> GameON News

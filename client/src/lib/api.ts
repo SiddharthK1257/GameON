@@ -10,6 +10,23 @@ export const api = axios.create({
   withCredentials: true,
 });
 
+// A 401 from a protected endpoint means the session cookie is missing/expired.
+// Notify the auth store (via a window event, to avoid a circular import) so it
+// can clear stale user state instead of leaving the UI believing we are logged
+// in while every action fails. Auth endpoints themselves are excluded — login
+// failures are normal form errors.
+api.interceptors.response.use(
+  (r) => r,
+  (err) => {
+    const url: string = err?.config?.url || '';
+    const isAuthCall = /\/auth\/(login|register|me)/.test(url);
+    if (err?.response?.status === 401 && !isAuthCall && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('gameon:unauthorized'));
+    }
+    return Promise.reject(err);
+  },
+);
+
 export function apiUrl(path: string): string {
   const clean = path.startsWith('/') ? path : `/${path}`;
   return `${API_ORIGIN}/api${clean}`;
@@ -40,6 +57,14 @@ export const formatPlaytime = (minutes: number | undefined) => {
 
 export const formatDate = (d: string | Date | undefined) =>
   d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+
+export const formatDateTime = (d: string | Date | undefined) =>
+  d
+    ? new Date(d).toLocaleString('en-IN', {
+        day: 'numeric', month: 'short', year: 'numeric',
+        hour: 'numeric', minute: '2-digit',
+      })
+    : '—';
 
 export const timeAgo = (d: string | Date | undefined) => {
   if (!d) return '';

@@ -6,6 +6,7 @@ import { Cart } from '../models/cart.js';
 import { requireAuth } from '../middleware/auth.js';
 import { HttpError } from '../middleware/error.js';
 import { assertNotOwned } from '../services/gameService.js';
+import { notify } from '../services/realtime.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -64,6 +65,12 @@ router.post('/:gameId', async (req, res, next) => {
 
     wl.items.push({ game: game._id, priceAtAdd: finalPrice(game) });
     await wl.save();
+    notify(req.user._id, {
+      type: 'system',
+      title: 'Added to wishlist',
+      body: `${game.title} — we'll alert you when the price drops.`,
+      link: `/games/${game.slug}`,
+    }).catch(() => {});
     res.status(201).json({ message: `${game.title} added to wishlist`, inWishlist: true });
   } catch (err) { next(err); }
 });
@@ -75,6 +82,13 @@ router.delete('/:gameId', async (req, res, next) => {
     wl.items = wl.items.filter((i) => String(i.game) !== String(req.params.gameId));
     if (wl.items.length === before) throw new HttpError(404, 'Not in your wishlist');
     await wl.save();
+    const removed = await Game.findById(req.params.gameId).select('title').lean();
+    notify(req.user._id, {
+      type: 'system',
+      title: 'Removed from wishlist',
+      body: removed ? `${removed.title} was removed from your wishlist.` : 'A game was removed from your wishlist.',
+      link: '/wishlist',
+    }).catch(() => {});
     res.json({ message: 'Removed from wishlist', inWishlist: false });
   } catch (err) { next(err); }
 });
@@ -90,6 +104,14 @@ router.post('/:gameId/to-cart', async (req, res, next) => {
     const wl = await getWishlist(req.user._id);
     wl.items = wl.items.filter((i) => String(i.game) !== String(game._id));
     await wl.save();
+
+    // to-cart notification
+    notify(req.user._id, {
+      type: 'system',
+      title: 'Moved to cart',
+      body: `${game.title} was moved from your wishlist to the cart.`,
+      link: '/cart',
+    }).catch(() => {});
 
     const cart = await Cart.findOneAndUpdate(
       { user: req.user._id },

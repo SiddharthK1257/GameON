@@ -10,6 +10,7 @@ import { api, formatINR, formatDate, getErrorMessage } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useToast } from '../../App';
 import { Logo } from '../brand/Logo';
+import { ChristmasDiscovery } from '../seasonal/ChristmasDiscovery';
 import type { DiscoveryGame } from '../types-extra';
 
 // Steam-inspired Discovery Queue: one large card at a time, real signals
@@ -287,7 +288,8 @@ export function DiscoverySection() {
         </div>
         <Link to="/discover" className="text-xs text-accent-soft hover:underline shrink-0">Full queue →</Link>
       </div>
-      <DiscoveryCard />
+      <ChristmasDiscovery />
+      <div className="mt-4"><DiscoveryCard /></div>
     </section>
   );
 }

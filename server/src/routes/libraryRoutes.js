@@ -5,6 +5,7 @@ import { GameActivity } from '../models/gameActivity.js';
 import { Favourite } from '../models/favourite.js';
 import { requireAuth } from '../middleware/auth.js';
 import { HttpError } from '../middleware/error.js';
+import { notify } from '../services/realtime.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -78,6 +79,39 @@ router.post('/:gameId/launch', async (req, res, next) => {
       completion: entry.completion,
       launcher: game?.launcher || null, // e.g. { type: 'steam', url: 'steam://run/570' }
     });
+  } catch (err) { next(err); }
+});
+
+// POST /api/library/claim/:gameId — claim a free-to-play game directly.
+// Cart/checkout are for paid games only; the backend verifies the game really
+// is free so the client can never grant itself paid content.
+router.post('/claim/:gameId', async (req, res, next) => {
+  try {
+    const game = await Game.findById(req.params.gameId).lean();
+    if (!game) throw new HttpError(404, 'Game not found');
+    if (!game.isFree) throw new HttpError(400, 'This game is not free — add it to the cart to purchase');
+
+    const lib = await getLibrary(req.user._id);
+    if (lib.entries.some((e) => String(e.game) === String(game._id)))
+      throw new HttpError(409, 'This game is already in your library');
+
+    lib.entries.push({
+      game: game._id,
+      acquiredVia: 'free',
+      pricePaid: 0,
+      activity: [{ type: 'added', detail: 'Claimed as free game' }],
+    });
+    await lib.save();
+
+    await GameActivity.create({ user: req.user._id, game: game._id, action: 'claimed' }).catch(() => {});
+    notify(req.user._id, {
+      type: 'purchase',
+      title: 'Game claimed!',
+      body: `${game.title} was added to your library for free.`,
+      link: '/library',
+    }).catch(() => {});
+
+    res.status(201).json({ message: `${game.title} claimed — added to your library`, slug: game.slug });
   } catch (err) { next(err); }
 });
 

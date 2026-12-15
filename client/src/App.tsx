@@ -1,5 +1,5 @@
 import { useEffect, useState, createContext, useContext, useCallback } from 'react';
-import { Routes, Route } from 'react-router-dom';
+import { Routes, Route, useLocation, useNavigationType } from 'react-router-dom';
 import { useAuth } from './lib/auth';
 import { useTheme } from './lib/theme';
 import { getSocket } from './lib/socket';
@@ -37,6 +37,24 @@ import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import VerifyEmailPage from './pages/VerifyEmailPage';
 import AdminPage from './pages/AdminPage';
 import DiscussionPage from './pages/DiscussionPage';
+
+// Scrolls to top on route change (PUSH/REPLACE). Back/forward (POP) keeps the
+// browser's natural restoration instead of forcing top. Keyed on pathname only
+// so in-page search-param changes (store pagination/filters) don't yank the
+// scroll position; those handle their own scrolling explicitly.
+function ScrollToTop() {
+  const { pathname, hash } = useLocation();
+  const navType = useNavigationType();
+  useEffect(() => {
+    if (navType === 'POP') return;
+    if (hash) {
+      const el = document.getElementById(hash.slice(1));
+      if (el) { el.scrollIntoView({ behavior: 'smooth' }); return; }
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [pathname, hash, navType]);
+  return null;
+}
 
 // ---- lightweight toast system ----
 const ToastCtx = createContext<(msg: string, kind?: 'success' | 'error' | 'info') => void>(() => {});
@@ -91,6 +109,7 @@ export default function App() {
   const content = (
     <ToastProvider>
       <div className={`min-h-screen flex flex-col ${theme === 'christmas' ? 'theme-christmas' : ''}`}>
+        <ScrollToTop />
         {/* shared futuristic backdrop behind every page */}
         <GlobalBackground />
         <SeasonalDecor />

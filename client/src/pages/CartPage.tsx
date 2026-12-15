@@ -34,7 +34,7 @@ export default function CartPage() {
   });
 
   if (isLoading) return <Loading label="Loading cart…" />;
-  if (error) return <ErrorState onRetry={() => refetch()} />;
+  if (error) return <ErrorState message={getErrorMessage(error)} onRetry={() => refetch()} />;
   const cart: CartSummary = data;
 
   if (!cart.items.length)

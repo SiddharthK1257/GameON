@@ -6,7 +6,7 @@ const activitySchema = new mongoose.Schema(
     game: { type: mongoose.Schema.Types.ObjectId, ref: 'Game', required: true, index: true },
     action: {
       type: String,
-      enum: ['launched', 'played', 'purchased', 'added', 'completed', 'note'],
+      enum: ['launched', 'played', 'purchased', 'added', 'completed', 'note', 'claimed', 'viewed'],
       required: true,
     },
     minutes: { type: Number, default: 0 },

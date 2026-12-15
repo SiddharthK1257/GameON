@@ -35,7 +35,7 @@ export default function WishlistPage() {
   });
 
   if (isLoading) return <Loading label="Loading wishlist…" />;
-  if (error) return <ErrorState onRetry={() => refetch()} />;
+  if (error) return <ErrorState message={getErrorMessage(error)} onRetry={() => refetch()} />;
   const items: (Game & { priceAtAdd?: number })[] = data?.items || [];
 
   if (!items.length)

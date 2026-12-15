@@ -36,7 +36,7 @@ export default function DownloadsPage() {
   });
 
   if (isLoading) return <Loading label="Loading downloads…" />;
-  if (error) return <ErrorState onRetry={() => refetch()} />;
+  if (error) return <ErrorState message={getErrorMessage(error)} onRetry={() => refetch()} />;
   const items: DownloadItem[] = data?.items || [];
 
   return (

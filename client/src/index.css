@@ -24,17 +24,33 @@
   ::selection {
     @apply bg-accent/40 text-white;
   }
-  /* thin dark scrollbars */
+  /* GameON dark gaming scrollbar — purple-tinted, smooth hover */
+  html {
+    scrollbar-width: thin;
+    scrollbar-color: #4c1d95 #0c0d12;
+    scroll-behavior: smooth;
+  }
   * {
     scrollbar-width: thin;
-    scrollbar-color: #2a2e3a transparent;
+    scrollbar-color: #3b2a63 transparent;
   }
   *::-webkit-scrollbar {
-    width: 8px;
+    width: 10px;
     height: 8px;
   }
+  *::-webkit-scrollbar-track {
+    background: #0c0d12;
+  }
   *::-webkit-scrollbar-thumb {
-    @apply bg-ink-600 rounded-full;
+    background: linear-gradient(180deg, #5b21b6, #2a2e3a);
+    border-radius: 999px;
+    border: 2px solid #0c0d12;
+  }
+  *::-webkit-scrollbar-thumb:hover {
+    background: linear-gradient(180deg, #7c3aed, #8b5cf6);
+  }
+  *::-webkit-scrollbar-corner {
+    background: transparent;
   }
   /* respect reduced-motion: freeze the slow ambient drifts */
   @media (prefers-reduced-motion: reduce) {
@@ -204,6 +220,58 @@
 @media (prefers-reduced-motion: reduce) {
   .go-cat-card img, .go-cat-card, .go-cat-overlay { transition: none; }
   .go-cat-card:hover img { transform: none; }
+}
+
+/* --- Santa pop-in (Christmas News) --- */
+.go-santa {
+  transform-origin: 50% 100%;
+  animation: goSantaPop 0.9s cubic-bezier(0.34, 1.56, 0.64, 1) both, goSantaBob 2.6s ease-in-out 0.9s infinite;
+  will-change: transform;
+}
+@keyframes goSantaPop {
+  0% { opacity: 0; transform: translateY(46px) scale(0.6) rotate(-6deg); }
+  100% { opacity: 1; transform: translateY(0) scale(1) rotate(0deg); }
+}
+@keyframes goSantaBob {
+  0%, 100% { transform: translateY(0) rotate(-1deg); }
+  50% { transform: translateY(-7px) rotate(1.2deg); }
+}
+.go-santa-wave {
+  transform-origin: 82% 58%;
+  animation: goSantaWave 1.8s ease-in-out infinite;
+}
+@keyframes goSantaWave {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-14deg); }
+}
+
+/* --- Christmas discovery marquee --- */
+.go-xmas-track {
+  display: flex;
+  gap: 0.9rem;
+  width: max-content;
+  animation: goXmasSlide 46s linear infinite;
+  will-change: transform;
+}
+.go-xmas-track:hover { animation-play-state: paused; }
+@keyframes goXmasSlide {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.go-xmas-card { animation: goXmasBob 3.4s ease-in-out infinite; }
+@keyframes goXmasBob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(6px); }
+}
+.go-xmas-lights {
+  background-image: radial-gradient(circle, #f472b6 2px, transparent 3px), radial-gradient(circle, #34d399 2px, transparent 3px), radial-gradient(circle, #38bdf8 2px, transparent 3px), radial-gradient(circle, #fbbf24 2px, transparent 3px);
+  background-size: 48px 10px;
+  background-position: 0 0, 12px 0, 24px 0, 36px 0;
+  background-repeat: repeat-x;
+}
+@media (prefers-reduced-motion: reduce) {
+  .go-santa, .go-santa-wave, .go-xmas-track, .go-xmas-card { animation: none !important; }
+  html { scroll-behavior: auto; }
 }
 
 /* --- screenshot lightbox --- */

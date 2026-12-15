@@ -3,7 +3,7 @@ import { User } from '../models/user.js';
 import { HttpError } from '../middleware/error.js';
 import { Token } from '../models/token.js';
 import { Notification } from '../models/notification.js';
-import { emitToUser } from '../services/realtime.js';
+import { emitToUser, notify } from '../services/realtime.js';
 import { setAuthCookie, clearAuthCookie } from '../middleware/auth.js';
 
 function hash(t) {
@@ -159,11 +159,29 @@ export async function changePassword(req, res) {
 }
 
 export async function updateProfile(req, res) {
+  // Username change: validate format + uniqueness server-side (409 like register).
+  if (req.body.username !== undefined) {
+    const username = String(req.body.username).trim().toLowerCase();
+    if (!/^[a-z0-9_]{3,20}$/.test(username))
+      throw new HttpError(400, 'Username must be 3-20 characters: lowercase letters, numbers, underscores');
+    if (username !== req.user.username) {
+      const exists = await User.findOne({ username });
+      if (exists) throw new HttpError(409, 'That username is already taken');
+      req.user.username = username;
+      // Keep loadedFor/cache keys honest: frontend refetches /auth/me on save.
+    }
+  }
   const allowed = ['displayName', 'bio', 'country', 'avatarUrl', 'bannerUrl', 'privacy', 'notificationPrefs'];
   for (const key of allowed) {
     if (req.body[key] !== undefined) req.user[key] = req.body[key];
   }
   await req.user.save({ validateBeforeSave: false });
+  notify(req.user._id, {
+    type: 'system',
+    title: 'Profile updated',
+    body: 'Your GameON profile was updated successfully.',
+    link: `/u/${req.user.username}`,
+  }).catch(() => {});
   res.json({ user: { ...req.user.publicProfile, email: req.user.email, privacy: req.user.privacy, notificationPrefs: req.user.notificationPrefs } });
 }
 

@@ -169,10 +169,55 @@ router.post('/comments/:id/like', requireAuth, async (req, res, next) => {
     if (!comment) throw new HttpError(404, 'Comment not found');
     const uid = req.user._id;
     const idx = comment.likes.findIndex((u) => String(u) === String(uid));
-    if (idx >= 0) comment.likes.splice(idx, 1);
-    else comment.likes.push(uid);
+    let liked;
+    if (idx >= 0) { comment.likes.splice(idx, 1); liked = false; }
+    else {
+      comment.likes.push(uid);
+      liked = true;
+      if (String(comment.author) !== String(uid)) {
+        notify(comment.author, {
+          type: 'like',
+          title: 'New like on your comment',
+          body: `${req.user.username} liked your comment`,
+          link: '/community',
+        }).catch(() => {});
+      }
+    }
     await comment.save();
-    res.json({ likeCount: comment.likes.length, liked: idx < 0 });
+    res.json({ likeCount: comment.likes.length, liked });
+  } catch (err) { next(err); }
+});
+
+// Edit own comment
+router.put('/comments/:id', requireAuth, async (req, res, next) => {
+  try {
+    const comment = await Comment.findById(req.params.id);
+    if (!comment) throw new HttpError(404, 'Comment not found');
+    if (String(comment.author) !== String(req.user._id) && req.user.role !== 'admin')
+      throw new HttpError(403, 'You can only edit your own comments');
+    const { body } = req.body;
+    if (!body?.trim()) throw new HttpError(400, 'Comment cannot be empty');
+    comment.body = body.trim();
+    comment.edited = true;
+    await comment.save();
+    const populated = await Comment.findById(comment._id).populate('author', User.PUBLIC_FIELDS).lean();
+    res.json({ comment: populated });
+  } catch (err) { next(err); }
+});
+
+// Delete own comment (admins may delete any) — keeps the post counter honest
+router.delete('/comments/:id', requireAuth, async (req, res, next) => {
+  try {
+    const comment = await Comment.findById(req.params.id);
+    if (!comment) throw new HttpError(404, 'Comment not found');
+    if (String(comment.author) !== String(req.user._id) && req.user.role !== 'admin')
+      throw new HttpError(403, 'You can only delete your own comments');
+
+    await Comment.deleteMany({ parent: comment._id }); // remove nested replies too
+    await comment.deleteOne();
+
+    await CommunityPost.updateOne({ _id: comment.post }, { $inc: { commentCount: -1 } });
+    res.json({ message: 'Comment deleted' });
   } catch (err) { next(err); }
 });
 

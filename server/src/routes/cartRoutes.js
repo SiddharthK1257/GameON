@@ -6,6 +6,7 @@ import { Coupon } from '../models/coupon.js';
 import { requireAuth } from '../middleware/auth.js';
 import { HttpError } from '../middleware/error.js';
 import { assertNotOwned } from '../services/gameService.js';
+import { notify } from '../services/realtime.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -156,6 +157,12 @@ router.post('/:gameId', async (req, res, next) => {
 
     cart.items.push({ game: game._id, edition, priceAtAdd: finalPrice(game, edition) });
     await cart.save();
+    notify(req.user._id, {
+      type: 'system',
+      title: 'Added to cart',
+      body: `${game.title} (${edition}) was added to your cart.`,
+      link: '/cart',
+    }).catch(() => {});
     res.status(201).json({ message: `${game.title} added to cart`, count: cart.items.length });
   } catch (err) { next(err); }
 });
@@ -167,6 +174,13 @@ router.delete('/:gameId', async (req, res, next) => {
     cart.items = cart.items.filter((i) => String(i.game) !== String(req.params.gameId));
     if (cart.items.length === before) throw new HttpError(404, 'Not in your cart');
     await cart.save();
+    const removed = await Game.findById(req.params.gameId).select('title slug').lean();
+    notify(req.user._id, {
+      type: 'system',
+      title: 'Removed from cart',
+      body: removed ? `${removed.title} was removed from your cart.` : 'A game was removed from your cart.',
+      link: '/cart',
+    }).catch(() => {});
     res.json({ message: 'Removed from cart' });
   } catch (err) { next(err); }
 });

@@ -6,6 +6,7 @@ const commentSchema = new mongoose.Schema(
     author: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     parent: { type: mongoose.Schema.Types.ObjectId, ref: 'Comment', default: null }, // replies
     body: { type: String, required: true, trim: true, maxlength: 2000 },
+    edited: { type: Boolean, default: false },
     likes: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
     reported: { type: Boolean, default: false },
   },

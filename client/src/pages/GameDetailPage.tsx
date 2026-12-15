@@ -1,18 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, Play, Plus, Share2, ThumbsUp, Star, Check, VideoOff } from 'lucide-react';
 import { api, formatINR, formatDate, getErrorMessage, timeAgo } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useToast } from '../App';
 import { Loading, ErrorState, EmptyState, Avatar } from '../components/layout';
+import { ShareModal } from '../components/ShareModal';
 import { TrailerPlayer } from '../components/media/TrailerPlayer';
 import { VideoGallery, ScreenshotGallery } from '../components/media/VideoGallery';
 import type { Game, Review, Discussion } from '../lib/types';
 
 export default function GameDetailPage() {
   const { slug } = useParams<{ slug: string }>();
+  const navigate = useNavigate();
   const { user } = useAuth();
+  const [shareOpen, setShareOpen] = useState(false);
+  const [busyAction, setBusyAction] = useState<'claim' | 'buy' | null>(null);
   const toast = useToast();
   const qc = useQueryClient();
   const [shot, setShot] = useState(0);
@@ -68,49 +72,82 @@ export default function GameDetailPage() {
 
   const act = async (fn: () => Promise<any>, okMsg?: string) => {
     try {
-      await fn();
-      if (okMsg) toast(okMsg, 'success');
+      const res = await fn();
+      if (okMsg) toast(res?.data?.message || okMsg, 'success');
       qc.invalidateQueries({ queryKey: ['game', slug] });
+      qc.invalidateQueries({ queryKey: ['cart'] });
+      qc.invalidateQueries({ queryKey: ['wishlist'] });
+      qc.invalidateQueries({ queryKey: ['notifications'] });
     } catch (e) {
       toast(getErrorMessage(e), 'error');
     }
   };
 
-  const toggleWishlist = () =>
+  const requireUser = () => {
+    if (!user) { navigate('/login', { state: { from: `/games/${slug}` } }); return false; }
+    return true;
+  };
+  const toggleWishlist = () => {
+    if (!requireUser()) return;
     act(
       () => (data.wishlisted ? api.delete(`/wishlist/${game._id}`) : api.post(`/wishlist/${game._id}`)),
       data.wishlisted ? 'Removed from wishlist' : 'Added to wishlist',
     );
-  const toggleFavourite = () =>
+  };
+  const toggleFavourite = () => {
+    if (!requireUser()) return;
     act(
       () => (data.favourited ? api.delete(`/favourites/${game._id}`) : api.post(`/favourites/${game._id}`)),
       data.favourited ? 'Removed from favourites' : 'Added to favourites',
     );
-  const addToCart = (edition = 'Standard') =>
+  };
+  const addToCart = (edition = 'Standard') => {
+    if (!requireUser()) return;
     act(() => api.post(`/cart/${game._id}`, { edition }), 'Added to cart');
+  };
 
   const claimFree = async () => {
+    if (!user) { navigate('/login', { state: { from: `/games/${slug}` } }); return; }
+    setBusyAction('claim');
     try {
-      const lib = await api.get('/library');
-      const has = lib.data.items?.some((i: Game) => i.slug === game.slug);
-      if (has) return toast('Already in your library', 'info');
-      // free games: create order & confirm instantly via demo flow
-      const created = await api.post('/orders/create', {
-        billing: { fullName: user?.displayName || user?.username, email: user?.email, address: '—', country: 'India' },
-        // free claim path: cart-based; add to cart first if empty
-      });
-      toast('Use checkout to claim', 'info');
-      void created;
-    } catch (e) {
-      // fallback: add to cart then user checks out (free totals ₹0)
-      try {
-        await api.post(`/cart/${game._id}`);
-        toast('Added to cart — complete the free checkout', 'info');
-        qc.invalidateQueries({ queryKey: ['cart'] });
-      } catch (e2) {
-        toast(getErrorMessage(e2), 'error');
+      // Backend-verified free claim: POST /api/library/claim/:gameId grants
+      // ownership directly (cart/checkout reject free games by design).
+      const res = await api.post(`/library/claim/${game._id}`);
+      toast(res.data.message || `${game.title} claimed — added to your library`, 'success');
+      qc.invalidateQueries({ queryKey: ['game', slug] });
+      qc.invalidateQueries({ queryKey: ['library'] });
+      qc.invalidateQueries({ queryKey: ['notifications'] });
+    } catch (e: any) {
+      if (e?.response?.status === 409) {
+        toast('This game is already in your library', 'info');
+        qc.invalidateQueries({ queryKey: ['game', slug] });
+      } else {
+        toast(getErrorMessage(e), 'error');
+      }
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const buyNow = async () => {
+    if (!user) { navigate('/login', { state: { from: `/games/${slug}` } }); return; }
+    setBusyAction('buy');
+    try {
+      await api.post(`/cart/${game._id}`, { edition: 'Standard' });
+      toast('Added to cart — taking you to checkout', 'success');
+    } catch (e: any) {
+      // 409 = already in cart: proceed to checkout anyway with the item present.
+      if (e?.response?.status === 409) {
+        toast('Already in your cart — taking you to checkout', 'info');
+      } else {
+        toast(getErrorMessage(e), 'error');
+        setBusyAction(null);
+        return;
       }
     }
+    qc.invalidateQueries({ queryKey: ['cart'] });
+    setBusyAction(null);
+    navigate('/checkout');
   };
 
   const submitReview = async () => {
@@ -248,7 +285,9 @@ export default function GameDetailPage() {
                 ) : game.isFree ? (
                   <div className="space-y-3">
                     <span className="text-lg font-bold text-neon-blue">Free to Play</span>
-                    <button className="btn-primary w-full" onClick={claimFree}>Claim Now</button>
+                    <button className="btn-primary w-full" onClick={claimFree} disabled={busyAction === 'claim'}>
+                      {busyAction === 'claim' ? 'Claiming…' : 'Claim Now'}
+                    </button>
                   </div>
                 ) : (
                   <div className="space-y-3">
@@ -260,8 +299,10 @@ export default function GameDetailPage() {
                     )}
                     <div className="text-2xl font-bold text-white">{formatINR(final)}</div>
                     <div className="grid grid-cols-2 gap-2">
-                      <Link to="/cart" className="btn-primary" onClick={(e) => { e.preventDefault(); addToCart(); }}>Add to Cart</Link>
-                      <Link to="/checkout" className="btn-secondary" onClick={(e) => { e.preventDefault(); addToCart(); }}>Buy Now</Link>
+                      <button className="btn-primary" onClick={() => addToCart()} disabled={busyAction !== null}>Add to Cart</button>
+                      <button className="btn-secondary" onClick={buyNow} disabled={busyAction !== null}>
+                        {busyAction === 'buy' ? 'Please wait…' : 'Buy Now'}
+                      </button>
                     </div>
                   </div>
                 )}
@@ -292,10 +333,7 @@ export default function GameDetailPage() {
                   <button className="btn-ghost text-xs" onClick={toggleFavourite}>{data.favourited ? '♥ Favourited' : '♡ Favourite'}</button>
                   <button
                     className="btn-ghost text-xs"
-                    onClick={() => {
-                      navigator.clipboard?.writeText(window.location.href);
-                      toast('Link copied', 'success');
-                    }}
+                    onClick={() => setShareOpen(true)}
                   >
                     <Share2 size={13} /> Share
                   </button>
@@ -311,6 +349,8 @@ export default function GameDetailPage() {
           </div>
         </div>
       </div>
+
+      <ShareModal open={shareOpen} onClose={() => setShareOpen(false)} title={game.title} url={window.location.href} text={`Check out "${game.title}" on GameON`} />
 
       {/* tabs */}
       <div className="mx-auto max-w-7xl px-4">

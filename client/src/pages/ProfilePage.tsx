@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { UserPlus, UserX, Clock, Gamepad2, Star, MessageSquare, Ban, Check, X, Settings as SettingsIcon } from 'lucide-react';
-import { api, mediaUrl, getErrorMessage, formatPlaytime, formatDate, timeAgo } from '../lib/api';
+import { api, mediaUrl, getErrorMessage, formatPlaytime, formatDate, formatDateTime, timeAgo } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useToast } from '../App';
 import { Loading, ErrorState, EmptyState, Avatar } from '../components/layout';
@@ -97,7 +97,7 @@ export default function ProfilePage() {
               {u.online && <span className="chip bg-neon-green/15 text-neon-green text-[10px]">Online</span>}
               {rel?.blocked && <span className="chip bg-rose-500/15 text-rose-300 text-[10px]">Blocked</span>}
             </h1>
-            <p className="text-sm text-slate-500">@{u.username}{u.country ? ` · ${u.country}` : ''} · joined {formatDate(u.createdAt)}</p>
+            <p className="text-sm text-slate-500">@{u.username}{u.country ? ` · ${u.country}` : ''} · joined <span title={formatDateTime(u.createdAt)}>{formatDate(u.createdAt)}</span>{u.createdAt && <> · {new Date(u.createdAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}</>}</p>
           </div>
           <div className="flex gap-2 pb-1">
             {profile.isSelf ? (

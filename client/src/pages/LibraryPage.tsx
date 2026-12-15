@@ -65,7 +65,7 @@ export default function LibraryPage() {
   });
 
   if (isLoading) return <Loading label="Loading library…" />;
-  if (error) return <ErrorState onRetry={() => refetch()} />;
+  if (error) return <ErrorState message={getErrorMessage(error)} onRetry={() => refetch()} />;
 
   if (!items.length)
     return (

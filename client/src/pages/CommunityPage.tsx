@@ -53,9 +53,28 @@ export default function CommunityPage() {
   const active: User[] = activeData?.users || [];
 
   const pickImages = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []).slice(0, 4);
-    setImages(files);
-    setImagePreviews(files.map((f) => URL.createObjectURL(f)));
+    const all = Array.from(e.target.files || []);
+    const valid: File[] = [];
+    for (const f of all.slice(0, 4)) {
+      if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(f.type)) {
+        toast(`"${f.name}" is not a supported image (JPEG/PNG/WebP/GIF only)`, 'error');
+        continue;
+      }
+      if (f.size > 8 * 1024 * 1024) {
+        toast(`"${f.name}" is larger than 8MB`, 'error');
+        continue;
+      }
+      valid.push(f);
+    }
+    imagePreviews.forEach((u) => URL.revokeObjectURL(u));
+    setImages(valid);
+    setImagePreviews(valid.map((f) => URL.createObjectURL(f)));
+    e.target.value = '';
+  };
+
+  const removeImage = (idx: number) => {
+    setImages((prev) => prev.filter((_, i) => i !== idx));
+    setImagePreviews((prev) => prev.filter((_, i) => i !== idx));
   };
 
   return (
@@ -67,8 +86,13 @@ export default function CommunityPage() {
             <div className="card p-4">
               <textarea value={postBody} onChange={(e) => setPostBody(e.target.value)} rows={2} placeholder="Share something with the community…" className="input resize-none" />
               {imagePreviews.length > 0 && (
-                <div className="flex gap-2 mt-2">
-                  {imagePreviews.map((src, i) => <img key={i} src={src} alt="" className="w-16 h-16 object-cover rounded-lg" />)}
+                <div className="flex gap-2 mt-2 flex-wrap">
+                  {imagePreviews.map((src, i) => (
+                    <div key={i} className="relative group">
+                      <img src={src} alt={`Upload preview ${i + 1}`} className="w-16 h-16 object-cover rounded-lg" />
+                      <button onClick={() => removeImage(i)} className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-500 text-white text-xs leading-none opacity-0 group-hover:opacity-100" aria-label="Remove image">×</button>
+                    </div>
+                  ))}
                 </div>
               )}
               <div className="flex items-center justify-between mt-2">
@@ -182,27 +206,35 @@ export function PostCard({ post }: { post: Post }) {
     onError: (e) => toast(getErrorMessage(e), 'error'),
   });
   const report = useMutation({
-    mutationFn: () => api.post('/community/reports', { targetType: 'post', targetId: post._id, reason: 'Inappropriate content' }),
+    mutationFn: () => api.post('/community/reports', { targetType: 'post', targetId: post._id, reason: 'inappropriate' }),
     onSuccess: () => toast('Report submitted — moderators will review it', 'success'),
     onError: (e) => toast(getErrorMessage(e), 'error'),
   });
 
-  const loadComments = async () => {
-    setShowComments((v) => !v);
-    if (!showComments) {
-      try {
-        const { data } = await api.get(`/community/posts/${post._id}/comments`);
-        setComments(data.comments || []);
-      } catch (e) { toast(getErrorMessage(e), 'error'); }
-    }
+  const fetchComments = async () => {
+    try {
+      const { data } = await api.get(`/community/posts/${post._id}/comments`);
+      setComments(data.comments || []);
+      return data.comments || [];
+    } catch (e) { toast(getErrorMessage(e), 'error'); return []; }
   };
+
+  const loadComments = async () => {
+    const opening = !showComments;
+    setShowComments(opening);
+    if (opening) await fetchComments();
+  };
+
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editText, setEditText] = useState('');
 
   const addComment = async (parentId?: string) => {
     if (!commentText.trim() && !parentId) return;
     const body = parentId ? (document.getElementById(`reply-${parentId}`) as HTMLInputElement)?.value : commentText;
     if (!body?.trim()) return;
     try {
-      const { data } = await api.post(`/community/posts/${post._id}/comments`, { body, parentId });
+      // Backend field is `parent` (see communityRoutes POST /posts/:id/comments).
+      const { data } = await api.post(`/community/posts/${post._id}/comments`, { body, parent: parentId || null });
       setComments((c) => [...c, data.comment]);
       setCommentText('');
       if (parentId) setReplyTo(null);
@@ -210,7 +242,44 @@ export function PostCard({ post }: { post: Post }) {
     } catch (e) { toast(getErrorMessage(e), 'error'); }
   };
 
-  const isMine = user && (post.author as any)?.id === user.id || (post.author as any)?._id === user?.id;
+  const likeComment = async (c: any) => {
+    const prev = comments;
+    // optimistic toggle
+    setComments((cur) => cur.map((x) => x._id === c._id
+      ? { ...x, likes: x.likes?.includes(user?.id) ? x.likes.filter((u: string) => u !== user?.id) : [...(x.likes || []), user?.id] }
+      : x));
+    try {
+      const { data } = await api.post(`/community/comments/${c._id}/like`);
+      setComments((cur) => cur.map((x) => x._id === c._id
+        ? { ...x, likes: data.liked ? [...new Set([...(x.likes || []), user?.id])] : (x.likes || []).filter((u: string) => u !== user?.id) }
+        : x));
+    } catch (e) {
+      setComments(prev); // rollback
+      toast(getErrorMessage(e), 'error');
+    }
+  };
+
+  const saveEdit = async (id: string) => {
+    if (!editText.trim()) return;
+    try {
+      const { data } = await api.put(`/community/comments/${id}`, { body: editText.trim() });
+      setComments((cur) => cur.map((x) => x._id === id ? data.comment : x));
+      setEditingId(null);
+      toast('Comment updated', 'success');
+    } catch (e) { toast(getErrorMessage(e), 'error'); }
+  };
+
+  const deleteComment = async (id: string) => {
+    if (!confirm('Delete this comment?')) return;
+    try {
+      await api.delete(`/community/comments/${id}`);
+      setComments((cur) => cur.filter((x) => x._id !== id && x.parent !== id));
+      qc.invalidateQueries({ queryKey: ['community'] });
+      toast('Comment deleted', 'info');
+    } catch (e) { toast(getErrorMessage(e), 'error'); }
+  };
+
+  const isMine = !!user && (((post.author as any)?.id === user.id) || ((post.author as any)?._id === user?.id));
 
   return (
     <article className="card p-4">
@@ -265,17 +334,33 @@ export function PostCard({ post }: { post: Post }) {
       {showComments && (
         <div className="mt-3 pt-3 border-t border-ink-700 space-y-2">
           {comments.length === 0 && <p className="text-xs text-slate-500">No comments yet.</p>}
-          {comments.map((c) => (
+          {comments.map((c) => {
+            const mine = !!user && (((c.author as any)?.id === user.id) || ((c.author as any)?._id === user?.id) || (c.author as any)?.id === user?.id);
+            const likedByMe = !!user && (c.likes || []).some((u: any) => String(u) === String(user.id));
+            return (
             <div key={c._id} className="flex gap-2">
               <Avatar user={c.author} size={26} />
               <div className="flex-1 bg-ink-800 rounded-lg px-3 py-2">
-                <p className="text-xs font-semibold text-slate-200">{c.author?.displayName || c.author?.username}</p>
-                <p className="text-xs text-slate-300">{c.body}</p>
-                <div className="flex gap-3 mt-1 text-[10px] text-slate-500">
-                  <button onClick={async () => { await api.post(`/community/comments/${c._id}/like`); loadComments(); setComments([]); setShowComments(true); }}>♥ {c.likes?.length || 0}</button>
-                  <button onClick={() => setReplyTo(replyTo === c._id ? null : c._id)}>Reply</button>
-                </div>
-                {replyTo === c._id && (
+                <p className="text-xs font-semibold text-slate-200">{c.author?.displayName || c.author?.username}{c.edited && <span className="ml-1.5 text-[9px] text-slate-500 font-normal">(edited)</span>}</p>
+                {editingId === c._id ? (
+                  <div className="mt-1 flex gap-1">
+                    <input value={editText} onChange={(e) => setEditText(e.target.value)} className="input text-xs py-1" autoFocus
+                      onKeyDown={(e) => { if (e.key === 'Enter') saveEdit(c._id); if (e.key === 'Escape') setEditingId(null); }} />
+                    <button className="btn-primary px-2 py-1 text-xs" onClick={() => saveEdit(c._id)}>Save</button>
+                    <button className="btn-secondary px-2 py-1 text-xs" onClick={() => setEditingId(null)}>Cancel</button>
+                  </div>
+                ) : (
+                  <>
+                    <p className="text-xs text-slate-300">{c.body}</p>
+                    <div className="flex gap-3 mt-1 text-[10px] text-slate-500">
+                      <button onClick={() => likeComment(c)} className={likedByMe ? 'text-rose-400' : 'hover:text-rose-300'}>♥ {c.likes?.length || 0}</button>
+                      <button onClick={() => setReplyTo(replyTo === c._id ? null : c._id)}>Reply</button>
+                      {mine && <button onClick={() => { setEditingId(c._id); setEditText(c.body); }}>Edit</button>}
+                      {mine && <button onClick={() => deleteComment(c._id)} className="text-rose-400 hover:text-rose-300">Delete</button>}
+                    </div>
+                  </>
+                )}
+                {replyTo === c._id && editingId !== c._id && (
                   <div className="flex gap-1 mt-1.5">
                     <input id={`reply-${c._id}`} placeholder={`Reply to ${c.author?.username}…`} className="input text-xs py-1" />
                     <button className="btn-primary px-2 py-1 text-xs" onClick={() => addComment(c._id)}>Send</button>
@@ -283,7 +368,8 @@ export function PostCard({ post }: { post: Post }) {
                 )}
               </div>
             </div>
-          ))}
+            );
+          })}
           {user && (
             <div className="flex gap-2">
               <input value={commentText} onChange={(e) => setCommentText(e.target.value)} placeholder="Write a comment…" className="input text-sm"

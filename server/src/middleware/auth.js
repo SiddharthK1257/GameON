@@ -8,11 +8,20 @@ export function signToken(user) {
 }
 
 function cookieOpts() {
-  const isProd = process.env.NODE_ENV === 'production' || process.env.RENDER === 'true';
+  // Cross-origin (Vercel -> Render) cookies must be SameSite=None + Secure,
+  // otherwise the browser silently drops the cookie on fetch/XHR and every
+  // protected route 401s even though the user "logged in". Detect production
+  // from any of the signals the hosts provide, not just NODE_ENV.
+  const isProd =
+    process.env.NODE_ENV === 'production' ||
+    process.env.RENDER === 'true' ||
+    !!process.env.RENDER ||
+    (process.env.CLIENT_URL || '').split(',').some((u) => u.trim().startsWith('https://'));
   return {
     httpOnly: true,
     sameSite: isProd ? 'none' : 'lax',
     secure: isProd,
+    path: '/',
   };
 }
 

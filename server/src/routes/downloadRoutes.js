@@ -4,6 +4,7 @@ import { Library } from '../models/library.js';
 import { InstallRecord, STATUS } from '../models/installRecord.js';
 import { requireAuth } from '../middleware/auth.js';
 import { HttpError } from '../middleware/error.js';
+import { notify } from '../services/realtime.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -103,6 +104,15 @@ router.put('/:gameId/status', async (req, res, next) => {
       { $set: update, $setOnInsert: { user: req.user._id, game: req.params.gameId } },
       { upsert: true, new: true },
     );
+    if (status === 'installed' || status === 'queued' || status === 'installing') {
+      const game = await Game.findById(req.params.gameId).select('title slug').lean();
+      notify(req.user._id, {
+        type: 'download',
+        title: status === 'installed' ? 'Download complete' : 'Download started',
+        body: game ? `${game.title} — install state marked as ${status.replace('_', ' ')}.` : `Install state marked as ${status}.`,
+        link: '/downloads',
+      }).catch(() => {});
+    }
     res.json({ record: rec });
   } catch (err) { next(err); }
 });

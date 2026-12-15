@@ -5,6 +5,7 @@ import { api, formatDate, timeAgo } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { Loading, ErrorState, EmptyState } from '../components/layout';
 import { BADGE_STYLE } from '../components/news/AnnouncementPopup';
+import { SantaAnimation } from '../components/seasonal/Santa';
 import type { Announcement } from '../components/types-extra';
 
 export default function NewsPage() {
@@ -25,7 +26,8 @@ export default function NewsPage() {
   const announcements: Announcement[] = data?.announcements || [];
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-10 animate-fadeUp">
+    <div className="mx-auto max-w-4xl px-4 py-10 animate-fadeUp relative">
+      <SantaAnimation className="absolute top-2 right-2 sm:right-6 w-24 sm:w-32 z-20" />
       <div className="flex items-center gap-3 mb-1">
         <span className="p-2 rounded-lg bg-accent/15 text-accent-soft"><Megaphone size={20} /></span>
         <h1 className="font-display text-2xl font-bold text-white">GameON News</h1>
