@@ -61,12 +61,13 @@ if (process.env.NODE_ENV !== 'test') app.use(morgan('dev'));
 const UPLOAD_DIR = path.resolve(process.cwd(), 'uploads');
 app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '7d' }));
 
-// security: strip $/. operators from user input (NoSQL injection)
+// security: strip $/. operator-shaped keys from user input before they
+// reach the query layer
 app.use(sanitize);
 
 // health check
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, memory: process.env.USING_MEMORY_DB === '1', authModes: ['bearer', 'cookie'] });
+  res.json({ ok: true, db: 'mysql', authModes: ['bearer', 'cookie'] });
 });
 
 app.use(optionalAuth);
@@ -99,7 +100,7 @@ const PORT = Number(process.env.PORT) || 4000;
 connectDB()
   .then(async () => {
     // auto-seed on first boot so a fresh database is never an empty store
-    if ((await Game.estimatedDocumentCount()) === 0) {
+    if ((await Game.countDocuments()) === 0) {
       console.log('[server] empty database detected — seeding…');
       await seedDatabase();
     }

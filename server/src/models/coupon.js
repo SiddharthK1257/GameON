@@ -1,28 +1,29 @@
-import mongoose from 'mongoose';
+import { defineModel } from '../db/model.js';
 
-const couponSchema = new mongoose.Schema(
-  {
-    code: { type: String, required: true, unique: true, uppercase: true, trim: true, index: true },
-    type: { type: String, enum: ['percent', 'flat'], required: true },
-    value: { type: Number, required: true, min: 0 }, // percent (0-100) or flat INR amount
-    minSubtotal: { type: Number, default: 0 },
-    maxDiscount: { type: Number, default: 0 }, // cap for percent coupons; 0 = no cap
-    active: { type: Boolean, default: true },
-    expiresAt: { type: Date, default: null },
-    usedCount: { type: Number, default: 0 },
-    description: { type: String, default: '' },
+const Coupon = defineModel({
+  name: 'Coupon',
+  table: 'coupons',
+  fields: {
+    code: { col: 'code', type: 'string', transform: 'upper', trim: true },
+    type: { col: 'type', type: 'string' },
+    value: { col: 'value', type: 'float', default: 0 },
+    minSubtotal: { col: 'min_subtotal', type: 'float', default: 0 },
+    maxDiscount: { col: 'max_discount', type: 'float', default: 0 },
+    active: { col: 'active', type: 'bool', default: true },
+    expiresAt: { col: 'expires_at', type: 'date', default: null },
+    usedCount: { col: 'used_count', type: 'int', default: 0 },
+    description: { col: 'description', type: 'string', default: '' },
   },
-  { timestamps: true },
-);
+  methods: {
+    isValid(doc, subtotal) {
+      if (!doc.active) return { ok: false, reason: 'This coupon is no longer active' };
+      if (doc.expiresAt && new Date(doc.expiresAt) < new Date()) return { ok: false, reason: 'This coupon has expired' };
+      if (subtotal < doc.minSubtotal)
+        return { ok: false, reason: `Minimum order ₹${doc.minSubtotal} required for this coupon` };
+      return { ok: true };
+    },
+  },
+});
 
-couponSchema.methods.isValid = function (subtotal) {
-  if (!this.active) return { ok: false, reason: 'This coupon is no longer active' };
-  if (this.expiresAt && this.expiresAt < new Date()) return { ok: false, reason: 'This coupon has expired' };
-  if (subtotal < this.minSubtotal)
-    return { ok: false, reason: `Minimum order ₹${this.minSubtotal} required for this coupon` };
-  return { ok: true };
-};
-
-const Coupon = mongoose.model('Coupon', couponSchema);
 export default Coupon;
 export { Coupon };

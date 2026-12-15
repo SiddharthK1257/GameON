@@ -1,126 +1,124 @@
-import mongoose from 'mongoose';
+import { defineModel } from '../db/model.js';
+import { query } from '../config/db.js';
 
-const screenshotSchema = new mongoose.Schema(
-  { url: { type: String, required: true }, caption: { type: String, default: '' } },
-  { _id: false },
-);
+// Sync the game_categories join table from categorySlugs so the normalized
+// relationship is queryable in SQL (the JSON slug list stays the API shape).
+async function syncGameCategories(doc) {
+  if (!doc._id || !Array.isArray(doc.categorySlugs)) return;
+  await query('DELETE FROM game_categories WHERE game_id = ?', [doc._id]);
+  if (!doc.categorySlugs.length) return;
+  const cats = await query(
+    `SELECT id, slug FROM categories WHERE slug IN (${doc.categorySlugs.map(() => '?').join(',')})`,
+    doc.categorySlugs,
+  );
+  for (const c of cats) {
+    await query('INSERT IGNORE INTO game_categories (game_id, category_id) VALUES (?, ?)', [doc._id, c.id]);
+  }
+}
 
-const editionSchema = new mongoose.Schema(
-  {
-    name: { type: String, required: true }, // Standard / Deluxe / Ultimate
-    price: { type: Number, required: true, min: 0 },
-    discountPercent: { type: Number, min: 0, max: 95, default: 0 },
-    perks: [String],
+async function attachCategoryIds(docs) {
+  if (!docs.length) return docs;
+  const ids = docs.map((d) => d._id);
+  const rows = await query(
+    `SELECT game_id, category_id FROM game_categories WHERE game_id IN (${ids.map(() => '?').join(',')}) ORDER BY game_id, category_id`,
+    ids,
+  );
+  const byGame = new Map(ids.map((id) => [id, []]));
+  for (const r of rows) byGame.get(String(r.game_id))?.push(String(r.category_id));
+  for (const d of docs) d.categories = byGame.get(String(d._id)) || [];
+  return docs;
+}
+
+const Game = defineModel({
+  name: 'Game',
+  table: 'games',
+  fields: {
+    slug: { col: 'slug', type: 'string' },
+    title: { col: 'title', type: 'string' },
+    description: { col: 'description', type: 'string', default: '' },
+    shortDescription: { col: 'short_description', type: 'string', default: '' },
+    coverUrl: { col: 'cover_url', type: 'string', default: '' },
+    bannerUrl: { col: 'banner_url', type: 'string', default: '' },
+    screenshots: { col: 'screenshots_json', type: 'json', jsonArray: true, default: [] },
+    trailerUrl: { col: 'trailer_url', type: 'string', default: '' },
+    developer: { col: 'developer', type: 'string', default: '' },
+    publisher: { col: 'publisher', type: 'string', default: '' },
+    releaseDate: { col: 'release_date', type: 'date' },
+    categorySlugs: { col: 'category_slugs_json', type: 'json', jsonArray: true, default: [] },
+    tags: { col: 'tags_json', type: 'json', jsonArray: true, default: [] },
+    platforms: { col: 'platforms_json', type: 'json', jsonArray: true, default: [] },
+    price: { col: 'price', type: 'int', default: 0 },
+    discountPercent: { col: 'discount_percent', type: 'int', default: 0 },
+    isFree: { col: 'is_free', type: 'bool', default: false },
+    editions: { col: 'editions_json', type: 'json', jsonArray: true, default: [] },
+    dlc: { col: 'dlc_json', type: 'json', jsonArray: true, default: [] },
+    available: { col: 'available', type: 'bool', default: true },
+    singlePlayer: { col: 'single_player', type: 'bool', default: true },
+    multiplayer: { col: 'multiplayer', type: 'bool', default: false },
+    ratingAvg: { col: 'rating_avg', type: 'float', default: 0 },
+    ratingCount: { col: 'rating_count', type: 'int', default: 0 },
+    positivePercent: { col: 'positive_percent', type: 'int', default: 0 },
+    ownersCount: { col: 'owners_count', type: 'int', default: 0 },
+    externalId: { col: 'external_id', type: 'string', default: null },
+    source: { col: 'source', type: 'string', default: 'seed' },
+    sysRequirements: { col: 'sys_requirements_json', type: 'json', default: null },
+    downloadSizeGb: { col: 'download_size_gb', type: 'float', default: null },
+    trailerYouTubeId: { col: 'trailer_youtube_id', type: 'string', default: '' },
+    videos: { col: 'videos_json', type: 'json', jsonArray: true, default: [] },
+    featured: { col: 'featured', type: 'bool', default: false },
+    trending: { col: 'trending', type: 'bool', default: false },
   },
-  { _id: false },
-);
-
-const dlcSchema = new mongoose.Schema(
-  {
-    name: { type: String, required: true },
-    price: { type: Number, min: 0, default: 0 },
-    discountPercent: { type: Number, min: 0, max: 95, default: 0 },
-    coverUrl: String,
+  virtuals: {
+    finalPrice(doc) {
+      if (doc.price === undefined || doc.price === null) return undefined;
+      if (doc.isFree) return 0;
+      return Math.max(0, Math.round(doc.price * (1 - (doc.discountPercent || 0) / 100)));
+    },
+    onSale(doc) {
+      return !doc.isFree && (doc.discountPercent || 0) > 0;
+    },
   },
-  { _id: false },
-);
-
-const sysreqSchema = new mongoose.Schema(
-  {
-    os: String, processor: String, memory: String, graphics: String, storage: String,
+  afterLoad: attachCategoryIds,
+  afterSave: async (doc) => { await syncGameCategories(doc); },
+  extraStatics: {
+    // Replaces Game.aggregate([{$match:{available:true}},{$group:{_id:null,min,max}}])
+    async priceRange() {
+      const rows = await query('SELECT MIN(price) AS min, MAX(price) AS max FROM games WHERE available = 1');
+      return rows[0];
+    },
+    // Replaces the categoryRoutes $unwind/$group count aggregation.
+    async categoryGameCounts() {
+      const rows = await query(
+        `SELECT c.slug AS _id, COUNT(gc.game_id) AS count
+           FROM categories c LEFT JOIN game_categories gc ON gc.category_id = c.id
+          GROUP BY c.slug`,
+      );
+      return rows.map((r) => ({ _id: r._id, count: Number(r.count) }));
+    },
+    // Replaces the categoryRoutes self-heal $group/$push aggregation:
+    // top-rated game's banner/cover per requested slug.
+    async topMediaBySlugs(slugs) {
+      if (!slugs?.length) return [];
+      const rows = await query(
+        `SELECT g.category_slugs_json, g.banner_url, g.cover_url
+           FROM games g
+           JOIN game_categories gc ON gc.game_id = g.id
+           JOIN categories c ON c.id = gc.category_id AND c.slug IN (${slugs.map(() => '?').join(',')})
+          ORDER BY g.rating_avg DESC, g.owners_count DESC`,
+        slugs,
+      );
+      const out = new Map();
+      for (const r of rows) {
+        let parsed = [];
+        try { parsed = typeof r.category_slugs_json === 'string' ? JSON.parse(r.category_slugs_json) : (r.category_slugs_json || []); } catch { parsed = []; }
+        for (const slug of parsed) {
+          if (slugs.includes(slug) && !out.has(slug)) out.set(slug, [{ banner: r.banner_url || '', cover: r.cover_url || '' }]);
+        }
+      }
+      return [...out.entries()].map(([_id, media]) => ({ _id, media }));
+    },
   },
-  { _id: false },
-);
-
-// One entry in a game's official video gallery (publisher/developer channel).
-const videoSchema = new mongoose.Schema(
-  {
-    title: { type: String, required: true },
-    youtubeId: { type: String, required: true },
-    // 'trailer' | 'gameplay' | 'features' | 'teaser'
-    kind: { type: String, default: 'trailer' },
-    channel: { type: String, default: '' },
-    thumbnail: { type: String, default: '' },
-  },
-  { _id: false },
-);
-
-const gameSchema = new mongoose.Schema(
-  {
-    slug: { type: String, required: true, unique: true, index: true },
-    title: { type: String, required: true }, // text-indexed via the compound text index below
-    description: { type: String, default: '' },
-    shortDescription: { type: String, default: '' },
-    coverUrl: { type: String, default: '' },
-    bannerUrl: { type: String, default: '' },
-    screenshots: [screenshotSchema],
-    trailerUrl: { type: String, default: '' },
-
-    developer: { type: String, index: true, default: '' },
-    publisher: { type: String, index: true, default: '' },
-    releaseDate: { type: Date, index: true },
-    categories: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Category', index: true }],
-    categorySlugs: [String], // denormalized for fast filtering
-    tags: [String],
-    platforms: [{ type: String, enum: ['windows', 'mac', 'linux'] }],
-
-    price: { type: Number, min: 0, default: 0 }, // base price in INR
-    discountPercent: { type: Number, min: 0, max: 95, default: 0 },
-    isFree: { type: Boolean, default: false },
-    editions: [editionSchema],
-    dlc: [dlcSchema],
-    available: { type: Boolean, default: true },
-
-    singlePlayer: { type: Boolean, default: true },
-    multiplayer: { type: Boolean, default: false },
-
-    // Aggregates (kept in sync by review service)
-    ratingAvg: { type: Number, min: 0, max: 5, default: 0 },
-    ratingCount: { type: Number, default: 0 },
-    positivePercent: { type: Number, min: 0, max: 100, default: 0 },
-    ownersCount: { type: Number, default: 0 },
-
-    // RawG / external metadata
-    externalId: { type: String, index: true, sparse: true },
-    source: { type: String, enum: ['seed', 'rawg'], default: 'seed' },
-
-    sysRequirements: { min: sysreqSchema, rec: sysreqSchema },
-
-    // Verified package size in GB. Null = unknown — the UI shows "size not
-    // published" rather than an invented number. Admins set this from
-    // publisher system-requirements pages.
-    downloadSizeGb: { type: Number, min: 0, default: null },
-    // Official publisher trailer (YouTube) when a direct webm is unavailable.
-    trailerYouTubeId: { type: String, default: '' },
-    // Curated official video gallery (YouTube embeds from publisher channels).
-    videos: [videoSchema],
-
-    featured: { type: Boolean, default: false }, // hero rotation
-    trending: { type: Boolean, default: false },
-  },
-  {
-    timestamps: true,
-    toJSON: { virtuals: true },
-    toObject: { virtuals: true },
-  },
-);
-
-gameSchema.virtual('finalPrice').get(function () {
-  if (this.isFree) return 0;
-  const p = Math.round(this.price * (1 - this.discountPercent / 100));
-  return Math.max(0, p);
 });
 
-gameSchema.virtual('onSale').get(function () {
-  return !this.isFree && this.discountPercent > 0;
-});
-
-gameSchema.index({ title: 'text', shortDescription: 'text', developer: 'text', publisher: 'text' });
-gameSchema.index({ price: 1 });
-gameSchema.index({ ratingAvg: -1, ratingCount: -1 });
-gameSchema.index({ releaseDate: -1 });
-gameSchema.index({ ownersCount: -1 });
-
-const Game = mongoose.model('Game', gameSchema);
 export default Game;
 export { Game };

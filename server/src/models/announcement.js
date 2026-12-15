@@ -1,45 +1,32 @@
-import mongoose from 'mongoose';
+import { defineModel } from '../db/model.js';
 
-const announcementSchema = new mongoose.Schema(
-  {
-    title: { type: String, required: true, trim: true, maxlength: 140 },
-    body: { type: String, default: '', maxlength: 4000 },
-    imageUrl: { type: String, default: '' }, // banner image
-    badge: {
-      type: String,
-      enum: ['news', 'sale', 'event', 'update', 'feature'],
-      default: 'news',
-    },
-    link: { type: String, default: '' }, // frontend route, e.g. /store?onSale=1
-    // Popup behaviour: only announcements flagged important+published pop on open,
-    // and only for users who have not read them.
-    important: { type: Boolean, default: false },
-    published: { type: Boolean, default: false },
-    // optional scheduling window (pop/visible between these dates)
-    startsAt: { type: Date },
-    endsAt: { type: Date },
-    publishedAt: { type: Date },
-    createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+const Announcement = defineModel({
+  name: 'Announcement', table: 'announcements',
+  fields: {
+    title: { col: 'title', type: 'string' },
+    body: { col: 'body', type: 'string', default: '' },
+    imageUrl: { col: 'image_url', type: 'string', default: '' },
+    badge: { col: 'badge', type: 'string', default: 'news' },
+    link: { col: 'link', type: 'string', default: '' },
+    important: { col: 'important', type: 'bool', default: false },
+    published: { col: 'published', type: 'bool', default: false },
+    startsAt: { col: 'starts_at', type: 'date', default: null },
+    endsAt: { col: 'ends_at', type: 'date', default: null },
+    publishedAt: { col: 'published_at', type: 'date', default: null },
+    createdBy: { col: 'created_by', type: 'id', default: null },
   },
-  { timestamps: true },
-);
+  refs: { createdBy: 'User' },
+});
 
-announcementSchema.index({ published: 1, publishedAt: -1 });
-
-const Announcement = mongoose.model('Announcement', announcementSchema);
-
-// One read record per user per announcement — powers "don't show twice"
-const announcementReadSchema = new mongoose.Schema(
-  {
-    user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
-    announcement: { type: mongoose.Schema.Types.ObjectId, ref: 'Announcement', required: true, index: true },
-    readAt: { type: Date, default: Date.now },
+const AnnouncementRead = defineModel({
+  name: 'AnnouncementRead', table: 'announcement_reads',
+  fields: {
+    user: { col: 'user_id', type: 'id' },
+    announcement: { col: 'announcement_id', type: 'id' },
+    readAt: { col: 'read_at', type: 'date', default: () => new Date() },
   },
-  { timestamps: true },
-);
-announcementReadSchema.index({ user: 1, announcement: 1 }, { unique: true });
-
-const AnnouncementRead = mongoose.model('AnnouncementRead', announcementReadSchema);
+  refs: { user: 'User', announcement: 'Announcement' },
+});
 
 export default Announcement;
 export { Announcement, AnnouncementRead };

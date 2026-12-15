@@ -1,54 +1,44 @@
-import mongoose from 'mongoose';
+import { defineModel } from '../db/model.js';
 
-const discussionSchema = new mongoose.Schema(
-  {
-    game: { type: mongoose.Schema.Types.ObjectId, ref: 'Game', required: true, index: true },
-    author: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
-    title: { type: String, required: true, trim: true, maxlength: 200 },
-    body: { type: String, required: true, trim: true, maxlength: 8000 },
-    category: {
-      type: String,
-      enum: ['general', 'tips', 'bug', 'update', 'question'],
-      default: 'general',
-    },
-    upvotes: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
-    replyCount: { type: Number, default: 0 },
-    pinned: { type: Boolean, default: false },
-    locked: { type: Boolean, default: false },
+export const Discussion = defineModel({
+  name: 'Discussion', table: 'discussions',
+  fields: {
+    game: { col: 'game_id', type: 'id' },
+    author: { col: 'author_id', type: 'id' },
+    title: { col: 'title', type: 'string' },
+    body: { col: 'body', type: 'string' },
+    category: { col: 'category', type: 'string', default: 'general' },
+    upvotes: { col: 'upvotes_json', type: 'json', jsonArray: true, default: [] },
+    replyCount: { col: 'reply_count', type: 'int', default: 0 },
+    pinned: { col: 'pinned', type: 'bool', default: false },
+    locked: { col: 'locked', type: 'bool', default: false },
   },
-  { timestamps: true },
-);
+  refs: { game: 'Game', author: 'User' },
+});
 
-discussionSchema.index({ game: 1, createdAt: -1 });
-
-const replySchema = new mongoose.Schema(
-  {
-    discussion: { type: mongoose.Schema.Types.ObjectId, ref: 'Discussion', required: true, index: true },
-    author: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-    body: { type: String, required: true, trim: true, maxlength: 4000 },
-    upvotes: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+export const DiscussionReply = defineModel({
+  name: 'DiscussionReply', table: 'discussion_replies',
+  fields: {
+    discussion: { col: 'discussion_id', type: 'id' },
+    author: { col: 'author_id', type: 'id' },
+    body: { col: 'body', type: 'string' },
+    upvotes: { col: 'upvotes_json', type: 'json', jsonArray: true, default: [] },
   },
-  { timestamps: true },
-);
+  refs: { discussion: 'Discussion', author: 'User' },
+});
 
-export const Discussion = mongoose.models.Discussion || mongoose.model('Discussion', discussionSchema);
-export const DiscussionReply = mongoose.models.DiscussionReply || mongoose.model('DiscussionReply', replySchema);
-
-const groupSchema = new mongoose.Schema(
-  {
-    name: { type: String, required: true, unique: true, trim: true, maxlength: 60 },
-    slug: { type: String, required: true, unique: true, index: true },
-    description: { type: String, default: '', maxlength: 1000 },
-    coverUrl: { type: String, default: '' },
-    game: { type: mongoose.Schema.Types.ObjectId, ref: 'Game', default: null },
-    owner: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-    admins: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
-    members: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
-    announcements: [{ type: mongoose.Schema.Types.ObjectId, ref: 'CommunityPost' }],
+export const Group = defineModel({
+  name: 'Group', table: 'groups',
+  fields: {
+    name: { col: 'name', type: 'string' },
+    slug: { col: 'slug', type: 'string' },
+    description: { col: 'description', type: 'string', default: '' },
+    coverUrl: { col: 'cover_url', type: 'string', default: '' },
+    game: { col: 'game_id', type: 'id', default: null },
+    owner: { col: 'owner_id', type: 'id' },
+    admins: { col: 'admins_json', type: 'json', jsonArray: true, default: [] },
+    members: { col: 'members_json', type: 'json', jsonArray: true, default: [] },
+    announcements: { col: 'announcements_json', type: 'json', jsonArray: true, default: [] },
   },
-  { timestamps: true },
-);
-
-groupSchema.index({ members: 1 });
-
-export const Group = mongoose.models.Group || mongoose.model('Group', groupSchema);
+  refs: { game: 'Game', owner: 'User', admins: 'User', members: 'User', announcements: 'CommunityPost' },
+});

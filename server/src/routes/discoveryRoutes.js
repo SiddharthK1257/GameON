@@ -1,5 +1,4 @@
 import { Router } from 'express';
-import mongoose from 'mongoose';
 import { Game } from '../models/game.js';
 import { DiscoveryState } from '../models/discoveryState.js';
 import { Library } from '../models/library.js';
@@ -88,7 +87,8 @@ router.get('/', requireAuth, async (req, res, next) => {
 });
 
 function validGameId(id) {
-  return mongoose.Types.ObjectId.isValid(String(id));
+  // MySQL ids are positive integers (as strings at the API boundary).
+  return /^\d+$/.test(String(id));
 }
 
 // POST /api/discovery/next { gameId } — mark the current card seen, advance

@@ -1,22 +1,15 @@
-import mongoose from 'mongoose';
+import { defineModel } from '../db/model.js';
 
-const activitySchema = new mongoose.Schema(
-  {
-    user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
-    game: { type: mongoose.Schema.Types.ObjectId, ref: 'Game', required: true, index: true },
-    action: {
-      type: String,
-      enum: ['launched', 'played', 'purchased', 'added', 'completed', 'note', 'claimed', 'viewed'],
-      required: true,
-    },
-    minutes: { type: Number, default: 0 },
-    detail: { type: String, default: '' },
+const GameActivity = defineModel({
+  name: 'GameActivity', table: 'game_activities',
+  fields: {
+    user: { col: 'user_id', type: 'id' },
+    game: { col: 'game_id', type: 'id' },
+    action: { col: 'action', type: 'string' },
+    minutes: { col: 'minutes', type: 'int', default: 0 },
+    detail: { col: 'detail', type: 'string', default: '' },
   },
-  { timestamps: true },
-);
-
-activitySchema.index({ user: 1, createdAt: -1 });
-
-const GameActivity = mongoose.model('GameActivity', activitySchema);
+  refs: { user: 'User', game: 'Game' },
+});
 export default GameActivity;
 export { GameActivity };

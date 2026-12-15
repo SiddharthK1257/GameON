@@ -1,29 +1,21 @@
-import mongoose from 'mongoose';
+import { defineModel } from '../db/model.js';
 
-// A single collection handles both directions to avoid cross-doc races:
-//  { requester, recipient, status: pending|accepted|declined, }
-const friendRequestSchema = new mongoose.Schema(
-  {
-    requester: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
-    recipient: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
-    status: { type: String, enum: ['pending', 'accepted', 'declined'], default: 'pending', index: true },
+export const FriendRequest = defineModel({
+  name: 'FriendRequest', table: 'friend_requests',
+  fields: {
+    requester: { col: 'requester_id', type: 'id' },
+    recipient: { col: 'recipient_id', type: 'id' },
+    status: { col: 'status', type: 'string', default: 'pending' },
   },
-  { timestamps: true },
-);
+  refs: { requester: 'User', recipient: 'User' },
+});
 
-friendRequestSchema.index({ requester: 1, recipient: 1 }, { unique: true });
-
-const blockSchema = new mongoose.Schema(
-  {
-    blocker: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
-    blocked: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+export const Block = defineModel({
+  name: 'Block', table: 'blocks',
+  fields: {
+    blocker: { col: 'blocker_id', type: 'id' },
+    blocked: { col: 'blocked_id', type: 'id' },
   },
-  { timestamps: true },
-);
-
-blockSchema.index({ blocker: 1, blocked: 1 }, { unique: true });
-
-const FriendRequest = mongoose.models.FriendRequest || mongoose.model('FriendRequest', friendRequestSchema);
+  refs: { blocker: 'User', blocked: 'User' },
+});
 export default FriendRequest;
-export { FriendRequest };
-export const Block = mongoose.models.Block || mongoose.model('Block', blockSchema);

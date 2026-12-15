@@ -1,75 +1,68 @@
-import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
+import { defineModel } from '../db/model.js';
 
-const userSchema = new mongoose.Schema(
-  {
-    username: {
-      type: String,
-      required: true,
-      unique: true,
-      trim: true,
-      lowercase: true,
-      match: [/^[a-z0-9_]{3,20}$/, 'Username must be 3-20 chars: letters, numbers, underscores'],
-    },
-    email: { type: String, required: true, unique: true, trim: true, lowercase: true },
-    passwordHash: { type: String, required: true },
-    displayName: { type: String, trim: true, maxlength: 40, default: '' },
-    bio: { type: String, trim: true, maxlength: 300, default: '' },
-    avatarUrl: { type: String, default: '' },
-    bannerUrl: { type: String, default: '' },
-    country: { type: String, default: '' },
-    role: { type: String, enum: ['user', 'admin'], default: 'user' },
-    emailVerified: { type: Boolean, default: false },
-    emailVerificationToken: { type: String, select: false },
-    passwordResetToken: { type: String, select: false },
-    passwordResetExpires: { type: Date, select: false },
-    banned: { type: Boolean, default: false },
-    privacy: {
-      libraryPublic: { type: Boolean, default: false },
-      friendsListPublic: { type: Boolean, default: true },
-      profilePublic: { type: Boolean, default: true },
-    },
-    notificationPrefs: {
-      priceDrops: { type: Boolean, default: true },
-      newReleases: { type: Boolean, default: true },
-      friendRequests: { type: Boolean, default: true },
-      messages: { type: Boolean, default: true },
-      community: { type: Boolean, default: true },
-      purchases: { type: Boolean, default: true },
-    },
-    lastActiveAt: { type: Date, default: Date.now },
+const PRIVACY = () => ({ libraryPublic: false, friendsListPublic: true, profilePublic: true });
+const PREFS = () => ({
+  priceDrops: true, newReleases: true, friendRequests: true,
+  messages: true, community: true, purchases: true,
+});
+
+const User = defineModel({
+  name: 'User',
+  table: 'users',
+  fields: {
+    username: { col: 'username', type: 'string', transform: 'lower', trim: true },
+    email: { col: 'email', type: 'string', transform: 'lower', trim: true },
+    passwordHash: { col: 'password_hash', type: 'string' },
+    displayName: { col: 'display_name', type: 'string', trim: true, default: '' },
+    bio: { col: 'bio', type: 'string', trim: true, default: '' },
+    avatarUrl: { col: 'avatar_url', type: 'string', default: '' },
+    bannerUrl: { col: 'banner_url', type: 'string', default: '' },
+    country: { col: 'country', type: 'string', default: '' },
+    role: { col: 'role', type: 'string', default: 'user' },
+    emailVerified: { col: 'email_verified', type: 'bool', default: false },
+    emailVerificationToken: { col: 'email_verification_token', type: 'string', hidden: true },
+    passwordResetToken: { col: 'password_reset_token', type: 'string', hidden: true },
+    passwordResetExpires: { col: 'password_reset_expires', type: 'date', hidden: true },
+    banned: { col: 'banned', type: 'bool', default: false },
+    privacy: { col: 'privacy_json', type: 'json', default: PRIVACY },
+    notificationPrefs: { col: 'notification_prefs_json', type: 'json', default: PREFS },
+    lastActiveAt: { col: 'last_active_at', type: 'date', default: () => new Date() },
   },
-  { timestamps: true, toJSON: { virtuals: true }, toObject: { virtuals: true } },
-);
-
-userSchema.pre('save', async function () {
-  if (!this.isModified('passwordHash')) return;
-  this.passwordHash = await bcrypt.hash(this.passwordHash, 12);
+  virtuals: {
+    publicProfile(doc) {
+      return {
+        id: doc._id,
+        username: doc.username,
+        displayName: doc.displayName || doc.username,
+        avatarUrl: doc.avatarUrl,
+        bannerUrl: doc.bannerUrl,
+        bio: doc.bio,
+        country: doc.country,
+        role: doc.role,
+        createdAt: doc.createdAt,
+        lastActiveAt: doc.lastActiveAt,
+      };
+    },
+  },
+  methods: {
+    matchPassword: (doc, plain) => bcrypt.compare(String(plain), doc.passwordHash || ''),
+  },
+  hooks: {
+    // Hash on create, and whenever the passwordHash field was assigned a new
+    // plain-text value (login/reset/change flows assign then save()).
+    // Already-hashed values (bcrypt) from data migration pass through.
+    async beforeSave(doc, { isNew, original }) {
+      const ph = doc.passwordHash;
+      if (!ph || ph.startsWith('$2')) return;
+      if (!isNew && original.passwordHash === ph) return;
+      doc.passwordHash = await bcrypt.hash(ph, 12);
+    },
+  },
+  statics: {
+    PUBLIC_FIELDS: 'username displayName avatarUrl bannerUrl bio country role createdAt lastActiveAt privacy',
+  },
 });
 
-userSchema.methods.matchPassword = function (plain) {
-  return bcrypt.compare(plain, this.passwordHash);
-};
-
-userSchema.virtual('publicProfile').get(function () {
-  return {
-    id: this._id,
-    username: this.username,
-    displayName: this.displayName || this.username,
-    avatarUrl: this.avatarUrl,
-    bannerUrl: this.bannerUrl,
-    bio: this.bio,
-    country: this.country,
-    role: this.role,
-    createdAt: this.createdAt,
-    lastActiveAt: this.lastActiveAt,
-  };
-});
-
-// Public fields other users may see
-userSchema.statics.PUBLIC_FIELDS =
-  'username displayName avatarUrl bannerUrl bio country role createdAt lastActiveAt privacy';
-
-const User = mongoose.model('User', userSchema);
 export default User;
 export { User };

@@ -22,32 +22,17 @@ router.use(requireAuth, requireAdmin);
 router.get('/stats', async (_req, res, next) => {
   try {
     const since = new Date(Date.now() - 30 * 24 * 3600 * 1000);
-    const [users, games, paidOrders, revenueAgg, recentOrders, pendingRefunds, openReports, activeUsers, popularAgg, categoryAgg] = await Promise.all([
+    const [users, games, paidOrders, revenue, recentOrders, pendingRefunds, openReports, activeUsers, popularGames, trendingCategories] = await Promise.all([
       User.countDocuments(),
       Game.countDocuments(),
       Order.countDocuments({ status: 'paid' }),
-      Order.aggregate([{ $match: { status: 'paid' } }, { $group: { _id: null, total: { $sum: '$total' } } }]),
+      Order.revenueTotal(),
       Order.find().sort({ createdAt: -1 }).limit(10).populate('user', 'username displayName avatarUrl').lean(),
       Refund.countDocuments({ status: 'pending' }),
       Report.countDocuments({ status: 'open' }),
       User.countDocuments({ lastActiveAt: { $gte: since } }),
-      Order.aggregate([
-        { $match: { status: 'paid' } },
-        { $unwind: '$items' },
-        { $group: { _id: '$items.game', title: { $first: '$items.title' }, units: { $sum: 1 }, revenue: { $sum: '$items.unitPrice' } } },
-        { $sort: { units: -1 } },
-        { $limit: 8 },
-      ]),
-      Order.aggregate([
-        { $match: { status: 'paid' } },
-        { $unwind: '$items' },
-        { $lookup: { from: 'games', localField: 'items.game', foreignField: '_id', as: 'g' } },
-        { $unwind: '$g' },
-        { $unwind: '$g.categorySlugs' },
-        { $group: { _id: '$g.categorySlugs', units: { $sum: 1 } } },
-        { $sort: { units: -1 } },
-        { $limit: 8 },
-      ]),
+      Order.popularGames(8),
+      Order.trendingCategories(8),
     ]);
 
     res.json({
@@ -55,14 +40,14 @@ router.get('/stats', async (_req, res, next) => {
         users,
         games,
         sales: paidOrders,
-        revenue: revenueAgg[0]?.total || 0,
+        revenue: revenue || 0,
         activeUsers,
         pendingRefunds,
         openReports,
       },
       recentOrders,
-      popularGames: popularAgg,
-      trendingCategories: categoryAgg,
+      popularGames,
+      trendingCategories,
     });
   } catch (err) { next(err); }
 });

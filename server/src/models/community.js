@@ -1,39 +1,34 @@
-import mongoose from 'mongoose';
+import { defineModel } from '../db/model.js';
 
-const commentSchema = new mongoose.Schema(
-  {
-    post: { type: mongoose.Schema.Types.ObjectId, ref: 'CommunityPost', required: true, index: true },
-    author: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
-    parent: { type: mongoose.Schema.Types.ObjectId, ref: 'Comment', default: null }, // replies
-    body: { type: String, required: true, trim: true, maxlength: 2000 },
-    edited: { type: Boolean, default: false },
-    likes: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
-    reported: { type: Boolean, default: false },
+export const Comment = defineModel({
+  name: 'Comment', table: 'comments',
+  fields: {
+    post: { col: 'post_id', type: 'id' },
+    author: { col: 'author_id', type: 'id' },
+    parent: { col: 'parent_id', type: 'id', default: null },
+    body: { col: 'body', type: 'string' },
+    edited: { col: 'edited', type: 'bool', default: false },
+    likes: { col: 'likes_json', type: 'json', jsonArray: true, default: [] },
+    reported: { col: 'reported', type: 'bool', default: false },
   },
-  { timestamps: true },
-);
+  refs: { post: 'CommunityPost', author: 'User', parent: 'Comment' },
+});
 
-export const Comment = mongoose.models.Comment || mongoose.model('Comment', commentSchema);
-
-const postSchema = new mongoose.Schema(
-  {
-    author: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
-    body: { type: String, required: true, trim: true, maxlength: 5000 },
-    images: [String],
-    clips: [String], // video URLs
-    game: { type: mongoose.Schema.Types.ObjectId, ref: 'Game', default: null }, // attached game
-    group: { type: mongoose.Schema.Types.ObjectId, ref: 'Group', default: null },
-    likes: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
-    commentCount: { type: Number, default: 0 },
-    shareCount: { type: Number, default: 0 },
-    reported: { type: Boolean, default: false },
-    reportCount: { type: Number, default: 0 },
-    pinned: { type: Boolean, default: false },
+export const CommunityPost = defineModel({
+  name: 'CommunityPost', table: 'community_posts',
+  fields: {
+    author: { col: 'author_id', type: 'id' },
+    body: { col: 'body', type: 'string' },
+    images: { col: 'images_json', type: 'json', jsonArray: true, default: [] },
+    clips: { col: 'clips_json', type: 'json', jsonArray: true, default: [] },
+    game: { col: 'game_id', type: 'id', default: null },
+    group: { col: 'group_id', type: 'id', default: null },
+    likes: { col: 'likes_json', type: 'json', jsonArray: true, default: [] },
+    commentCount: { col: 'comment_count', type: 'int', default: 0 },
+    shareCount: { col: 'share_count', type: 'int', default: 0 },
+    reported: { col: 'reported', type: 'bool', default: false },
+    reportCount: { col: 'report_count', type: 'int', default: 0 },
+    pinned: { col: 'pinned', type: 'bool', default: false },
   },
-  { timestamps: true },
-);
-
-postSchema.index({ createdAt: -1 });
-postSchema.index({ 'likes': 1 });
-
-export const CommunityPost = mongoose.models.CommunityPost || mongoose.model('CommunityPost', postSchema);
+  refs: { author: 'User', game: 'Game', group: 'Group' },
+});

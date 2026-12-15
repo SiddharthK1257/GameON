@@ -1,25 +1,13 @@
-import mongoose from 'mongoose';
+import { defineModel } from '../db/model.js';
 
-// One cart document per user. Items reference games; editions stored inline.
-const cartItemSchema = new mongoose.Schema(
-  {
-    game: { type: mongoose.Schema.Types.ObjectId, ref: 'Game', required: true },
-    edition: { type: String, default: 'Standard' },
-    priceAtAdd: { type: Number, required: true }, // computed server-side at add time
-    addedAt: { type: Date, default: Date.now },
+const Cart = defineModel({
+  name: 'Cart', table: 'carts',
+  fields: {
+    user: { col: 'user_id', type: 'id' },
+    items: { col: 'items_json', type: 'json', jsonArray: true, default: [] },
+    couponCode: { col: 'coupon_code', type: 'string', default: null },
   },
-  { _id: false },
-);
-
-const cartSchema = new mongoose.Schema(
-  {
-    user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, unique: true, index: true },
-    items: { type: [cartItemSchema], default: [] },
-    couponCode: { type: String, default: null },
-  },
-  { timestamps: true },
-);
-
-const Cart = mongoose.model('Cart', cartSchema);
+  refs: { user: 'User', 'items.game': 'Game' },
+});
 export default Cart;
 export { Cart };

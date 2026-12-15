@@ -49,11 +49,12 @@ router.get('/', optionalAuth, async (req, res, next) => {
     if (free === '1') filter.isFree = true;
     if (paid === '1') filter.isFree = false;
     if (minPrice !== undefined || maxPrice !== undefined) {
-      filter.$and = filter.$and || [];
+      // finalPrice is a computed column in SQL: ROUND(price * (1 - discount%)),
+      // 0 for free games — same semantics as the old aggregation $expr.
       const priceCond = {};
       if (minPrice !== undefined) priceCond.$gte = Number(minPrice) || 0;
       if (maxPrice !== undefined) priceCond.$lte = Number(maxPrice) || 999999;
-      filter.$and.push({ $expr: { $let: { vars: { fp: { $round: [{ $multiply: ['$price', { $subtract: [1, { $divide: ['$discountPercent', 100] }] }] }] } }, in: priceCond } } });
+      filter.finalPrice = priceCond;
     }
     if (minRating) filter.ratingAvg = { $gte: Number(minRating) };
     if (releasedAfter) filter.releaseDate = { ...(filter.releaseDate || {}), $gte: new Date(String(releasedAfter)) };
@@ -69,22 +70,7 @@ router.get('/', optionalAuth, async (req, res, next) => {
     const skip = (Math.max(Number(page) || 1, 1) - 1) * lim;
     const sortSpec = SORTS[sort] || SORTS.popularity;
 
-    // For price sorting we compute finalPrice via aggregate; otherwise plain find is faster
-    if (sort === 'price_asc' || sort === 'price_desc') {
-      const pipeline = [
-        { $match: filter },
-        { $addFields: { finalPriceSort: { $round: [{ $multiply: ['$price', { $subtract: [1, { $divide: ['$discountPercent', 100] }] }] }] } } },
-        { $sort: sortSpec },
-        { $skip: skip },
-        { $limit: lim },
-      ];
-      const [games, total] = await Promise.all([
-        Game.aggregate(pipeline),
-        Game.countDocuments(filter),
-      ]);
-      return res.json({ games, total, page: Number(page), pages: Math.ceil(total / lim) });
-    }
-
+    // Price sorts order by the computed finalPrice column in SQL.
     const [games, total] = await Promise.all([
       Game.find(filter).sort(sortSpec).skip(skip).limit(lim).lean(),
       Game.countDocuments(filter),
@@ -312,13 +298,13 @@ router.post('/discussions/:id/upvote', requireAuth, async (req, res, next) => {
 // GET /api/games/meta/filters — category list + price range for filter UI
 router.get('/meta/filters', async (_req, res, next) => {
   try {
-    const [categories, agg] = await Promise.all([
+    const [categories, range] = await Promise.all([
       Category.find().sort({ order: 1 }).lean(),
-      Game.aggregate([{ $match: { available: true } }, { $group: { _id: null, min: { $min: '$price' }, max: { $max: '$price' } } }]),
+      Game.priceRange(),
     ]);
     res.json({
       categories,
-      priceRange: { min: agg[0]?.min ?? 0, max: agg[0]?.max ?? 10000 },
+      priceRange: { min: range?.min ?? 0, max: range?.max ?? 10000 },
     });
   } catch (err) { next(err); }
 });

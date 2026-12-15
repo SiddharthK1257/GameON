@@ -1,13 +1,12 @@
-import mongoose from 'mongoose';
+import { defineModel } from '../db/model.js';
 
-const favouriteSchema = new mongoose.Schema(
-  {
-    user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, unique: true, index: true },
-    games: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Game' }],
+const Favourite = defineModel({
+  name: 'Favourite', table: 'favourites',
+  fields: {
+    user: { col: 'user_id', type: 'id' },
+    games: { col: 'games_json', type: 'json', jsonArray: true, default: [] },
   },
-  { timestamps: true },
-);
-
-const Favourite = mongoose.model('Favourite', favouriteSchema);
+  refs: { user: 'User' },
+});
 export default Favourite;
 export { Favourite };

@@ -9,7 +9,7 @@
     <img src="https://img.shields.io/badge/Vite-6-646CFF?style=flat-square&logo=vite&logoColor=white" alt="Vite" />
     <img src="https://img.shields.io/badge/Tailwind_CSS-3-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white" alt="Tailwind CSS" />
     <img src="https://img.shields.io/badge/Node.js-Express_5-339933?style=flat-square&logo=nodedotjs&logoColor=white" alt="Express 5" />
-    <img src="https://img.shields.io/badge/MongoDB-Mongoose_9-47A248?style=flat-square&logo=mongodb&logoColor=white" alt="MongoDB" />
+    <img src="https://img.shields.io/badge/MySQL-MySQL2-4479A1?style=flat-square&logo=mysql&logoColor=white" alt="MySQL" />
     <img src="https://img.shields.io/badge/Socket.IO-4-010101?style=flat-square&logo=socketdotio&logoColor=white" alt="Socket.IO" />
   </p>
 </div>
@@ -18,7 +18,7 @@
 
 ## Overview
 
-**GameON** is a full-stack digital gaming marketplace built with React, TypeScript, Express, MongoDB Atlas, and Socket.IO. It delivers a Steam/Epic-inspired storefront experience with 170+ catalogued games, genre spotlight artwork across 18 categories, personalized discovery queues and recommendations, cart & coupon checkout, a personal game library, community hubs, real-time messaging, and an admin console.
+**GameON** is a full-stack digital gaming marketplace built with React, TypeScript, Express, MySQL, and Socket.IO. It delivers a Steam/Epic-inspired storefront experience with 170+ catalogued games, genre spotlight artwork across 18 categories, personalized discovery queues and recommendations, cart & coupon checkout, a personal game library, community hubs, real-time messaging, and an admin console.
 
 ---
 
@@ -49,7 +49,7 @@
 | Layer | Technologies |
 | :--- | :--- |
 | **Frontend** | React 18, TypeScript, Vite 6, Tailwind CSS, React Router v6, TanStack React Query, Zustand, Axios, Framer Motion, Lucide React, `dashjs`, Socket.IO Client |
-| **Backend** | Node.js (ESM), Express 5, Mongoose 9, MongoDB Atlas (with `mongodb-memory-server` fallback), Socket.IO, JWT, `bcryptjs`, Multer, Helmet, Zod |
+| **Backend** | Node.js (ESM), Express 5, MySQL 8 (mysql2 pooled), Socket.IO, JWT, `bcryptjs`, Multer, Helmet, Zod |
 
 ---
 
@@ -63,13 +63,13 @@ GameON/
 │       ├── components/      # UI cards, layout, navbar, search, media players, seasonal effects
 │       ├── lib/             # Axios client, auth store, theme store, socket, types
 │       └── pages/           # Store, Categories, GameDetail, Discover, Library, Cart, Checkout, Admin, etc.
-├── server/                  # Express + Mongoose + Socket.IO backend
+├── server/                  # Express + MySQL + Socket.IO backend
 │   ├── seed/.steam-cache/   # Cached Steam appdetails media metadata for fast seeding
 │   └── src/
-│       ├── config/          # MongoDB connection & in-memory fallback (db.js)
+│       ├── config/          # MySQL connection pool & schema bootstrap (db.js)
 │       ├── controllers/     # Auth & user account controllers
 │       ├── middleware/      # JWT auth, error handling, sanitization, Multer uploads
-│       ├── models/          # 21 Mongoose schemas (Game, Category, User, Order, Cart, Library, etc.)
+│       ├── models/          # MySQL model definitions (Game, Category, User, Order, Cart, Library, etc.)
 │       ├── routes/          # Modular REST API routes (/api/*)
 │       ├── seed/            # Catalog, database seeder & diagnostic scripts
 │       └── services/        # Game helpers, review aggregation, Socket.IO realtime
@@ -84,7 +84,7 @@ GameON/
 ### Prerequisites
 - **Node.js** 18+ (tested with Node 26)
 - **npm**
-- A **MongoDB Atlas** cluster URI (or leave `MONGODB_URI` empty to use the built-in in-memory MongoDB server for quick local testing)
+- A running **MySQL 8** server (local or hosted) — the app creates the `gameon` database and all tables on first boot
 
 ### 1. Clone & Install Dependencies
 
@@ -107,7 +107,11 @@ Key variables in `server/.env`:
 NODE_ENV=development
 PORT=4000
 CLIENT_URL=http://localhost:5173
-MONGODB_URI=mongodb+srv://<user>:<password>@cluster0.xxxxx.mongodb.net/gameon
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_USER=root
+DB_PASSWORD=change-me
+DB_NAME=gameon
 JWT_SECRET=change-me-to-a-long-random-string
 JWT_EXPIRES_IN=7d
 ADMIN_EMAIL=admin@gameon.dev
@@ -118,7 +122,7 @@ DEMO_PASSWORD=Demo@12345
 
 ### 3. Run the Application
 
-Start the backend API (auto-seeds on first boot when the `games` collection is empty):
+Start the backend API (creates tables on boot; auto-seeds on first boot when the `games` table is empty):
 ```bash
 npm --workspace=server run dev
 ```

@@ -1,24 +1,18 @@
-import mongoose from 'mongoose';
+import { defineModel } from '../db/model.js';
 
-const refundSchema = new mongoose.Schema(
-  {
-    order: { type: mongoose.Schema.Types.ObjectId, ref: 'Order', required: true, index: true },
-    user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
-    reason: { type: String, required: true, trim: true, maxlength: 1000 },
-    amount: { type: Number, required: true, min: 0 },
-    status: {
-      type: String,
-      enum: ['pending', 'approved', 'rejected', 'processed'],
-      default: 'pending',
-      index: true,
-    },
-    adminNote: { type: String, default: '' },
-    processedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
-    processedAt: { type: Date, default: null },
+const Refund = defineModel({
+  name: 'Refund', table: 'refunds',
+  fields: {
+    order: { col: 'order_id', type: 'id' },
+    user: { col: 'user_id', type: 'id' },
+    reason: { col: 'reason', type: 'string' },
+    amount: { col: 'amount', type: 'int', default: 0 },
+    status: { col: 'status', type: 'string', default: 'pending' },
+    adminNote: { col: 'admin_note', type: 'string', default: '' },
+    processedBy: { col: 'processed_by', type: 'id', default: null },
+    processedAt: { col: 'processed_at', type: 'date', default: null },
   },
-  { timestamps: true },
-);
-
-const Refund = mongoose.model('Refund', refundSchema);
+  refs: { order: 'Order', user: 'User', processedBy: 'User' },
+});
 export default Refund;
 export { Refund };

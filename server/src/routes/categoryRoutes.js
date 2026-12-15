@@ -9,29 +9,17 @@ const CURATED_COVERS = new Map(CATEGORIES.map((c) => [c.slug, c.cover]));
 router.get('/', async (_req, res, next) => {
   try {
     const categories = await Category.find().sort({ order: 1 }).lean();
-    // count games per category (denormalized slugs)
-    const counts = await Game.aggregate([
-      { $unwind: '$categorySlugs' },
-      { $group: { _id: '$categorySlugs', count: { $sum: 1 } } },
-    ]);
+    // count games per category (SQL join over game_categories)
+    const counts = await Game.categoryGameCounts();
     const countMap = Object.fromEntries(counts.map((c) => [c._id, c.count]));
 
     // self-heal: any category still missing cover artwork (e.g. a database
     // seeded before covers existed) inherits the banner of that genre's
     // top-rated game, and the repair is persisted so it runs only once.
-    // NOTE: $unwind before $group — grouping on the raw array field would key
-    // groups by the whole array (e.g. ["action","rpg"]) instead of one slug,
-    // so the per-slug lookup below would never match and the repair would
-    // silently do nothing on every request.
+    // Top-rated game's artwork per genre (SQL ORDER BY rating, first per slug).
     const noCover = categories.filter((c) => !c.cover);
     if (noCover.length) {
-      const tops = await Game.aggregate([
-        { $match: { categorySlugs: { $in: noCover.map((c) => c.slug) } } },
-        { $unwind: '$categorySlugs' },
-        { $match: { categorySlugs: { $in: noCover.map((c) => c.slug) } } },
-        { $sort: { ratingAvg: -1, ownersCount: -1 } },
-        { $group: { _id: '$categorySlugs', media: { $push: { banner: '$bannerUrl', cover: '$coverUrl' } } } },
-      ]);
+      const tops = await Game.topMediaBySlugs(noCover.map((c) => c.slug));
       const derived = Object.fromEntries(
         tops.map((t) => [t._id, t.media?.[0]?.banner || t.media?.[0]?.cover || '']),
       );

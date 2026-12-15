@@ -2,17 +2,7 @@ import { Review } from '../models/review.js';
 
 // Recompute aggregates for a game after review create/update/delete.
 export async function syncGameRating(gameId) {
-  const [agg] = await Review.aggregate([
-    { $match: { game: gameId, reported: false } },
-    {
-      $group: {
-        _id: '$game',
-        avg: { $avg: '$rating' },
-        count: { $sum: 1 },
-        positive: { $sum: { $cond: [{ $gte: ['$rating', 4] }, 1, 0] } },
-      },
-    },
-  ]);
+  const agg = await Review.ratingStats(gameId);
 
   const { Game } = await import('../models/game.js');
   await Game.updateOne(

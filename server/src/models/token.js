@@ -1,17 +1,14 @@
-import mongoose from 'mongoose';
+import { defineModel } from '../db/model.js';
 
-const tokenSchema = new mongoose.Schema(
-  {
-    tokenHash: { type: String, required: true, unique: true, index: true },
-    user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
-    purpose: { type: String, enum: ['email-verify', 'password-reset'], required: true },
-    expiresAt: { type: Date, required: true },
+const Token = defineModel({
+  name: 'Token', table: 'tokens',
+  fields: {
+    tokenHash: { col: 'token_hash', type: 'string' },
+    user: { col: 'user_id', type: 'id' },
+    purpose: { col: 'purpose', type: 'string' },
+    expiresAt: { col: 'expires_at', type: 'date' },
   },
-  { timestamps: true },
-);
-
-tokenSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
-
-const Token = mongoose.model('Token', tokenSchema);
+  refs: { user: 'User' },
+});
 export default Token;
 export { Token };

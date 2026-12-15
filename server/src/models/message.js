@@ -1,42 +1,26 @@
-import mongoose from 'mongoose';
+import { defineModel } from '../db/model.js';
 
-const participantSchema = new mongoose.Schema(
-  {
-    user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-    lastReadAt: { type: Date, default: Date.now },
+export const Conversation = defineModel({
+  name: 'Conversation', table: 'conversations',
+  fields: {
+    type: { col: 'type', type: 'string', default: 'direct' },
+    participants: { col: 'participants_json', type: 'json', jsonArray: true, default: [] },
+    name: { col: 'name', type: 'string', default: '' },
+    avatarUrl: { col: 'avatar_url', type: 'string', default: '' },
+    createdBy: { col: 'created_by', type: 'id', default: null },
+    lastMessage: { col: 'last_message_json', type: 'json', default: null },
   },
-  { _id: false },
-);
+  refs: { createdBy: 'User' },
+});
 
-const conversationSchema = new mongoose.Schema(
-  {
-    type: { type: String, enum: ['direct', 'group'], default: 'direct' },
-    participants: [participantSchema],
-    name: { type: String, default: '' }, // group chats only
-    avatarUrl: { type: String, default: '' },
-    createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
-    lastMessage: {
-      body: String,
-      sender: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
-      at: Date,
-    },
+export const Message = defineModel({
+  name: 'Message', table: 'messages',
+  timestamps: false, createdAtOnly: true,
+  fields: {
+    conversation: { col: 'conversation_id', type: 'id' },
+    sender: { col: 'sender_id', type: 'id' },
+    body: { col: 'body', type: 'string', default: '' },
+    imageUrl: { col: 'image_url', type: 'string', default: '' },
   },
-  { timestamps: true },
-);
-
-conversationSchema.index({ 'participants.user': 1 });
-conversationSchema.index({ updatedAt: -1 });
-
-const messageSchema = new mongoose.Schema(
-  {
-    conversation: { type: mongoose.Schema.Types.ObjectId, ref: 'Conversation', required: true, index: true },
-    sender: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-    body: { type: String, default: '', maxlength: 4000 },
-    imageUrl: { type: String, default: '' },
-    createdAt: { type: Date, default: Date.now, index: true },
-  },
-  { timestamps: false },
-);
-
-export const Conversation = mongoose.models.Conversation || mongoose.model('Conversation', conversationSchema);
-export const Message = mongoose.models.Message || mongoose.model('Message', messageSchema);
+  refs: { conversation: 'Conversation', sender: 'User' },
+});

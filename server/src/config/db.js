@@ -1,33 +1,64 @@
-import mongoose from 'mongoose';
-import { MongoMemoryServer } from 'mongodb-memory-server';
+import mysql from 'mysql2/promise';
+import { initSchema } from '../db/schema.js';
 
-let mem = null;
+let pool = null;
 
+function poolConfig(database) {
+  return {
+    host: process.env.DB_HOST || '127.0.0.1',
+    port: Number(process.env.DB_PORT) || 3306,
+    user: process.env.DB_USER || 'root',
+    password: process.env.DB_PASSWORD || '',
+    database,
+    waitForConnections: true,
+    connectionLimit: 10,
+    queueLimit: 0,
+    // BIGINT primary keys come back as strings so 64-bit ids never lose
+    // precision; INT/DATE/JSON columns are converted by the model layer.
+    supportBigNumbers: true,
+    bigNumberStrings: true,
+    dateStrings: false,
+    decimalNumbers: true,
+    charset: 'utf8mb4',
+  };
+}
+
+// Creates the database (if needed), builds the connection pool and applies
+// the versioned schema (CREATE TABLE IF NOT EXISTS — safe on every boot).
 export async function connectDB() {
-  const uri = process.env.MONGODB_URI;
-  const opts = { serverSelectionTimeoutMS: 10000 };
+  const dbName = process.env.DB_NAME || 'gameon';
+  if (!/^[A-Za-z0-9_]+$/.test(dbName)) throw new Error(`Invalid DB_NAME: ${dbName}`);
 
-  if (uri) {
-    try {
-      // Default to the "gameon" database when the URI omits a database path
-      const hasDbName = /mongodb(\+srv)?:\/\/[^/]+\/[^?]+/.test(uri);
-      await mongoose.connect(uri, hasDbName ? opts : { ...opts, dbName: 'gameon' });
-      console.log(`[db] connected to MongoDB (${mongoose.connection.name})`);
-      return 'mongo';
-    } catch (err) {
-      console.warn('[db] MONGODB_URI connection failed:', err.message);
-      console.warn('[db] falling back to in-memory database');
-    }
+  const bootstrap = await mysql.createConnection(poolConfig(undefined));
+  try {
+    await bootstrap.execute(
+      `CREATE DATABASE IF NOT EXISTS \`${dbName}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`,
+    );
+  } finally {
+    await bootstrap.end();
   }
 
-  mem = await MongoMemoryServer.create();
-  await mongoose.connect(mem.getUri('gameon'), opts);
-  process.env.USING_MEMORY_DB = '1';
-  console.log('[db] using in-memory MongoDB (data resets on restart — set MONGODB_URI for persistence)');
-  return 'memory';
+  pool = mysql.createPool(poolConfig(dbName));
+  await initSchema(pool);
+  const [rows] = await pool.query('SELECT COUNT(*) AS tables_count FROM information_schema.tables WHERE table_schema = DATABASE()');
+  console.log(`[db] connected to MySQL ${process.env.DB_HOST || '127.0.0.1'}:${process.env.DB_PORT || 3306}/${dbName} (${rows[0].tables_count} tables)`);
+  return 'mysql';
+}
+
+export function getPool() {
+  if (!pool) throw new Error('Database pool not initialized — call connectDB() first');
+  return pool;
+}
+
+// Parameterized query helper used by the model layer and ad-hoc stats queries.
+export async function query(sql, params = []) {
+  const [rows] = await getPool().execute(sql, params);
+  return rows;
 }
 
 export async function disconnectDB() {
-  await mongoose.disconnect();
-  if (mem) await mem.stop();
+  if (pool) {
+    await pool.end();
+    pool = null;
+  }
 }

@@ -1,26 +1,18 @@
-import mongoose from 'mongoose';
+import { defineModel } from '../db/model.js';
 
-// Honest download/install bookkeeping for owned games.
-//
-// A browser tab cannot write to the user's disk like Steam can, so GameON does
-// not pretend to stream game files. This record tracks the real installation
-// state the user maintains (until the future GameON Desktop Launcher takes over
-// via its API), plus the verified metadata GameON holds about the package.
-const STATUS = ['not_installed', 'queued', 'installing', 'installed', 'update_available'];
+export const STATUS = ['not_installed', 'queued', 'installing', 'installed', 'update_available'];
 
-const installRecordSchema = new mongoose.Schema(
-  {
-    user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
-    game: { type: mongoose.Schema.Types.ObjectId, ref: 'Game', required: true, index: true },
-    status: { type: String, enum: STATUS, default: 'not_installed' },
-    installDir: { type: String, default: '' }, // optional note where the user installed it
-    installedAt: { type: Date },
-    notes: { type: String, default: '', maxlength: 300 },
+const InstallRecord = defineModel({
+  name: 'InstallRecord', table: 'install_records',
+  fields: {
+    user: { col: 'user_id', type: 'id' },
+    game: { col: 'game_id', type: 'id' },
+    status: { col: 'status', type: 'string', default: 'not_installed' },
+    installDir: { col: 'install_dir', type: 'string', default: '' },
+    installedAt: { col: 'installed_at', type: 'date', default: null },
+    notes: { col: 'notes', type: 'string', default: '' },
   },
-  { timestamps: true },
-);
-installRecordSchema.index({ user: 1, game: 1 }, { unique: true });
-
-const InstallRecord = mongoose.model('InstallRecord', installRecordSchema);
+  refs: { user: 'User', game: 'Game' },
+});
 export default InstallRecord;
-export { InstallRecord, STATUS };
+export { InstallRecord };

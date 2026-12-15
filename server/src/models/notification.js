@@ -1,39 +1,22 @@
-import mongoose from 'mongoose';
+import { defineModel } from '../db/model.js';
 
 export const NOTIFICATION_TYPES = [
-  'friend_request',
-  'friend_accepted',
-  'message',
-  'price_drop',
-  'discount',
-  'new_release',
-  'like',
-  'comment',
-  'reply',
-  'group_invite',
-  'purchase',
-  'payment',
-  'security',
-  'system',
-  'news',
-  'download',
+  'friend_request','friend_accepted','message','price_drop','discount','new_release',
+  'like','comment','reply','group_invite','purchase','payment','security','system','news','download',
 ];
 
-const notificationSchema = new mongoose.Schema(
-  {
-    user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
-    type: { type: String, enum: NOTIFICATION_TYPES, required: true },
-    title: { type: String, required: true },
-    body: { type: String, default: '' },
-    link: { type: String, default: '' }, // frontend route, e.g. /games/slug
-    read: { type: Boolean, default: false, index: true },
-    meta: { type: mongoose.Schema.Types.Mixed, default: {} },
+const Notification = defineModel({
+  name: 'Notification', table: 'notifications',
+  fields: {
+    user: { col: 'user_id', type: 'id' },
+    type: { col: 'type', type: 'string' },
+    title: { col: 'title', type: 'string' },
+    body: { col: 'body', type: 'string', default: '' },
+    link: { col: 'link', type: 'string', default: '' },
+    read: { col: 'read', type: 'bool', default: false },
+    meta: { col: 'meta_json', type: 'json', default: () => ({}) },
   },
-  { timestamps: true },
-);
-
-notificationSchema.index({ user: 1, read: 1, createdAt: -1 });
-
-const Notification = mongoose.model('Notification', notificationSchema);
+  refs: { user: 'User' },
+});
 export default Notification;
 export { Notification };
