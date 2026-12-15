@@ -1,5 +1,6 @@
 import { create } from 'zustand';
-import { api } from './api';
+import { api, clearToken } from './api';
+import { disconnectSocket } from './socket';
 import type { User } from './types';
 
 interface AuthState {
@@ -15,9 +16,13 @@ export const useAuth = create<AuthState>((set) => ({
   loading: true,
   fetchUser: async () => {
     try {
+      // Stored Bearer token (if any) is attached by the api interceptor;
+      // cookie-only legacy sessions still work and migrate: the /me response
+      // now carries a token, which the response interceptor persists.
       const { data } = await api.get('/auth/me');
       set({ user: data.user, loading: false });
     } catch {
+      clearToken();
       set({ user: null, loading: false });
     }
   },
@@ -25,7 +30,9 @@ export const useAuth = create<AuthState>((set) => ({
   logout: async () => {
     try {
       await api.post('/auth/logout');
-    } finally {
+    } catch { /* server cookie clear is best-effort; local session ends below */ } finally {
+      clearToken();
+      disconnectSocket();
       set({ user: null });
     }
   },

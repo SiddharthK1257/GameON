@@ -10,18 +10,58 @@ export const api = axios.create({
   withCredentials: true,
 });
 
-// A 401 from a protected endpoint means the session cookie is missing/expired.
-// Notify the auth store (via a window event, to avoid a circular import) so it
-// can clear stale user state instead of leaving the UI believing we are logged
-// in while every action fails. Auth endpoints themselves are excluded — login
-// failures are normal form errors.
+// ---- Bearer token storage (primary session mechanism) ----
+// The frontend (Vercel) and API (Render) are different sites, so browsers may
+// drop/block the cross-site session cookie — that caused "logged in, then
+// suddenly logged out" in production. The JWT returned by login/register/me
+// is therefore stored here and sent as Authorization: Bearer on every
+// request (backend middleware accepts Bearer first, cookie as fallback).
+const TOKEN_KEY = 'gameon.token';
+
+export function getToken(): string | null {
+  try { return localStorage.getItem(TOKEN_KEY); } catch { return null; }
+}
+export function setToken(token: string | null): void {
+  try {
+    if (token) localStorage.setItem(TOKEN_KEY, token);
+    else localStorage.removeItem(TOKEN_KEY);
+  } catch { /* private mode — cookie fallback still applies */ }
+}
+export function clearToken(): void { setToken(null); }
+
+// Attach the stored Bearer token to every outgoing request.
+api.interceptors.request.use((config) => {
+  const token = getToken();
+  if (token && !config.headers?.Authorization) {
+    config.headers = config.headers || {};
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
+// Persist tokens returned by auth endpoints; on a protected-endpoint 401 the
+// session is genuinely gone (expired/invalid) — clear it centrally instead of
+// leaving the UI believing we are logged in while every action fails. Auth
+// endpoints themselves are excluded — login failures are normal form errors.
 api.interceptors.response.use(
-  (r) => r,
+  (r) => {
+    const token = (r.data as any)?.token;
+    if (typeof token === 'string' && token) setToken(token);
+    return r;
+  },
   (err) => {
     const url: string = err?.config?.url || '';
     const isAuthCall = /\/auth\/(login|register|me)/.test(url);
     if (err?.response?.status === 401 && !isAuthCall && typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('gameon:unauthorized'));
+      // Ignore stale 401s from requests sent BEFORE login (no Authorization
+      // header attached) that resolve after a fresh token was stored — they
+      // must not wipe the brand-new session ("suddenly logged out" race).
+      const sentAuth = !!(err?.config?.headers as any)?.Authorization;
+      const stalePreLogin = !sentAuth && !!getToken();
+      if (!stalePreLogin) {
+        clearToken();
+        window.dispatchEvent(new CustomEvent('gameon:unauthorized'));
+      }
     }
     return Promise.reject(err);
   },

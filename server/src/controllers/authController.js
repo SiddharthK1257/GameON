@@ -4,7 +4,7 @@ import { HttpError } from '../middleware/error.js';
 import { Token } from '../models/token.js';
 import { Notification } from '../models/notification.js';
 import { emitToUser, notify } from '../services/realtime.js';
-import { setAuthCookie, clearAuthCookie } from '../middleware/auth.js';
+import { setAuthCookie, clearAuthCookie, signToken } from '../middleware/auth.js';
 
 function hash(t) {
   return crypto.createHash('sha256').update(t).digest('hex');
@@ -65,7 +65,10 @@ export async function register(req, res) {
   }).catch(() => {});
 
   setAuthCookie(res, user);
-  res.status(201).json({ user: { ...user.publicProfile, email: user.email, emailVerified: user.emailVerified } });
+  // Bearer token in the body is the primary cross-site session mechanism
+  // (Vercel <-> Render are different sites, where third-party cookies are
+  // unreliable); the httpOnly cookie above remains as a fallback.
+  res.status(201).json({ token: signToken(user), user: { ...user.publicProfile, email: user.email, emailVerified: user.emailVerified } });
 }
 
 export async function login(req, res) {
@@ -88,7 +91,7 @@ export async function login(req, res) {
   user.lastActiveAt = new Date();
   await user.save({ validateBeforeSave: false });
   await setAuthCookie(res, user);
-  res.json({ user: { ...user.publicProfile, email: user.email, emailVerified: user.emailVerified } });
+  res.json({ token: signToken(user), user: { ...user.publicProfile, email: user.email, emailVerified: user.emailVerified } });
 }
 
 export async function logout(req, res) {
@@ -98,7 +101,9 @@ export async function logout(req, res) {
 
 export async function me(req, res) {
   const u = req.user;
-  res.json({ user: { ...u.publicProfile, email: u.email, emailVerified: u.emailVerified, privacy: u.privacy, notificationPrefs: u.notificationPrefs } });
+  // Fresh token on every /me so cookie-only legacy sessions migrate to Bearer
+  // seamlessly and active sessions slide their expiry forward.
+  res.json({ token: signToken(u), user: { ...u.publicProfile, email: u.email, emailVerified: u.emailVerified, privacy: u.privacy, notificationPrefs: u.notificationPrefs } });
 }
 
 export async function requestPasswordReset(req, res) {
@@ -145,7 +150,7 @@ export async function resetPassword(req, res) {
   emitToUser(user._id.toString(), 'notification:new', { type: 'security', title: 'Password changed' });
 
   setAuthCookie(res, user);
-  res.json({ message: 'Password updated', user: user.publicProfile });
+  res.json({ message: 'Password updated', token: signToken(user), user: user.publicProfile });
 }
 
 export async function changePassword(req, res) {

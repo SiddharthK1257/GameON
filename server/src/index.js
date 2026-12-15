@@ -66,7 +66,7 @@ app.use(sanitize);
 
 // health check
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, memory: process.env.USING_MEMORY_DB === '1' });
+  res.json({ ok: true, memory: process.env.USING_MEMORY_DB === '1', authModes: ['bearer', 'cookie'] });
 });
 
 app.use(optionalAuth);
