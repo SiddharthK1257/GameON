@@ -64,8 +64,9 @@ const TABLES = [
   KEY idx_games_developer (developer), KEY idx_games_publisher (publisher),
   KEY idx_games_release_date (release_date), KEY idx_games_price (price),
   KEY idx_games_rating (rating_avg, rating_count), KEY idx_games_owners (owners_count),
-  KEY idx_games_external (external_id), KEY idx_games_available (available),
-  FULLTEXT KEY ft_games_search (title, short_description, developer, publisher)
+  KEY idx_games_external (external_id), KEY idx_games_available (available)
+  -- NOTE: no FULLTEXT index (search uses LIKE) so the schema also applies
+  -- cleanly on TiDB Cloud, which does not support FULLTEXT indexes.
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 
 `CREATE TABLE IF NOT EXISTS game_categories (
