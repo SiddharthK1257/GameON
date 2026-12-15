@@ -87,7 +87,7 @@ export default function ProfilePage() {
       </div>
 
       <div className="mx-auto max-w-5xl px-4">
-        <div className="flex items-end gap-4 -mt-12 relative">
+        <div className="flex flex-wrap items-end gap-3 sm:gap-4 -mt-12 relative">
           <div className="rounded-full ring-4 ring-ink-950">
             <Avatar user={u} size={96} />
           </div>

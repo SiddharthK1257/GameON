@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Users, Crown, UserPlus, LogOut, Trash2, ThumbsUp, MessageSquare, Plus, Share2 } from 'lucide-react';
-import { api, getErrorMessage, timeAgo } from '../lib/api';
+import { api, getErrorMessage, mediaUrl, timeAgo } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useToast } from '../App';
 import { Loading, ErrorState, EmptyState, Avatar } from '../components/layout';
@@ -72,8 +72,12 @@ export default function GroupPage() {
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-10 animate-fadeUp">
-      <div className="card p-6">
-        <div className="flex items-start justify-between gap-4">
+      <div className="card overflow-hidden">
+        {group.coverUrl && (
+          <img src={mediaUrl(group.coverUrl)} alt={`${group.name} cover`} className="w-full aspect-[16/5] sm:aspect-[16/4] object-cover" loading="lazy" />
+        )}
+        <div className="p-5 sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <h1 className="font-display text-2xl font-bold text-white">{group.name}</h1>
             <p className="text-sm text-slate-400 mt-1 whitespace-pre-wrap">{group.description || 'No description yet.'}</p>
@@ -119,6 +123,7 @@ export default function GroupPage() {
             ))}
             {members.length > 18 && <span className="text-xs text-slate-500 self-center">+{members.length - 18} more</span>}
           </div>
+        </div>
         </div>
       </div>
 

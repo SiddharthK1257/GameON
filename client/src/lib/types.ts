@@ -182,6 +182,7 @@ export interface Group {
   slug: string;
   name: string;
   description: string;
+  coverUrl?: string;
   owner: User;
   admins: string[];
   members: User[] | string[];

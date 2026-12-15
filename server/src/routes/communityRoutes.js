@@ -234,9 +234,10 @@ router.get('/groups', async (_req, res, next) => {
   } catch (err) { next(err); }
 });
 
-router.post('/groups', requireAuth, async (req, res, next) => {
+// Accepts JSON (legacy) or multipart with an optional `cover` image.
+router.post('/groups', requireAuth, upload.single('cover'), async (req, res, next) => {
   try {
-    const { name, description, game } = req.body;
+    const { name, description, game, coverUrl } = req.body;
     if (!name?.trim()) throw new HttpError(400, 'Group name is required');
     const slug = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     const exists = await Group.findOne({ slug });
@@ -246,6 +247,7 @@ router.post('/groups', requireAuth, async (req, res, next) => {
       name: name.trim(),
       slug,
       description,
+      coverUrl: req.file ? `/uploads/${req.file.filename}` : (coverUrl || ''),
       game: game || null,
       owner: req.user._id,
       admins: [req.user._id],

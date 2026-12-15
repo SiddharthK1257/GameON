@@ -83,16 +83,16 @@ export default function LibraryPage() {
           <h1 className="font-display text-2xl font-bold text-white">My Library</h1>
           <p className="text-sm text-slate-500">{items.length} games · {formatPlaytime(totalMinutes)} total playtime</p>
         </div>
-        <div className="flex gap-2">
-          <div className="relative">
+        <div className="flex flex-wrap gap-2 w-full sm:w-auto">
+          <div className="relative flex-1 min-w-[10rem] sm:flex-none">
             <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search library…" className="input pl-8 w-48" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search library…" className="input pl-8 w-full sm:w-48" />
           </div>
-          <select value={genre} onChange={(e) => setGenre(e.target.value)} className="input w-36">
+          <select value={genre} onChange={(e) => setGenre(e.target.value)} className="input w-[calc(50%-0.25rem)] sm:w-36">
             <option value="">All genres</option>
             {genres.map((g) => <option key={g} value={g}>{g}</option>)}
           </select>
-          <select value={sort} onChange={(e) => setSort(e.target.value as any)} className="input w-36">
+          <select value={sort} onChange={(e) => setSort(e.target.value as any)} className="input w-[calc(50%-0.25rem)] sm:w-36">
             <option value="recent">Recently played</option>
             <option value="alpha">A–Z</option>
             <option value="playtime">Most played</option>

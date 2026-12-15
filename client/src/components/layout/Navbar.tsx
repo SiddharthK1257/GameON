@@ -148,7 +148,7 @@ export function Navbar() {
                 )}
               </button>
               {notifOpen && (
-                <div className="absolute right-0 top-12 w-80 card shadow-card p-2 max-h-96 overflow-y-auto">
+                <div className="absolute right-0 top-12 w-[min(20rem,calc(100vw-2rem))] card shadow-card p-2 max-h-96 overflow-y-auto">
                   <div className="flex items-center justify-between px-2 py-1">
                     <span className="text-sm font-semibold">Notifications</span>
                     <button className="text-xs text-accent-soft hover:underline" onClick={() => { setNotifOpen(false); navigate('/notifications'); }}>

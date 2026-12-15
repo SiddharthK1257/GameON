@@ -83,7 +83,7 @@ function IntroInner({
 
   return (
     <motion.div
-      className="fixed inset-0 z-[200] grid place-items-center bg-ink-950"
+      className="fixed inset-0 z-[200] grid place-items-center bg-ink-950 overflow-hidden"
       exit={{ opacity: 0, scale: 1.04 }}
       transition={{ duration: reduced ? 0 : 0.55, ease: 'easeInOut' }}
       aria-label="GameON is starting"

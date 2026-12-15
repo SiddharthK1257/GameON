@@ -32,13 +32,17 @@ export default function CommunityPage() {
     queryFn: () => api.get('/community/active-players').then((r) => r.data),
   });
 
+  const [uploadPct, setUploadPct] = useState<number | null>(null);
   const createPost = useMutation({
     mutationFn: async () => {
       const fd = new FormData();
       fd.append('body', postBody);
       images.forEach((img) => fd.append('images', img));
-      return api.post('/community/posts', fd);
+      return api.post('/community/posts', fd, {
+        onUploadProgress: (e) => setUploadPct(e.total ? Math.round((e.loaded / e.total) * 100) : null),
+      });
     },
+    onSettled: () => setUploadPct(null),
     onSuccess: () => {
       setPostBody('');
       setImages([]);
@@ -85,6 +89,11 @@ export default function CommunityPage() {
           {user && (
             <div className="card p-4">
               <textarea value={postBody} onChange={(e) => setPostBody(e.target.value)} rows={2} placeholder="Share something with the community…" className="input resize-none" />
+              {createPost.isPending && uploadPct != null && (
+                <div className="mt-2 h-1.5 rounded-full bg-ink-700 overflow-hidden" role="progressbar" aria-valuenow={uploadPct} aria-valuemin={0} aria-valuemax={100}>
+                  <div className="h-full bg-accent transition-all" style={{ width: `${uploadPct}%` }} />
+                </div>
+              )}
               {imagePreviews.length > 0 && (
                 <div className="flex gap-2 mt-2 flex-wrap">
                   {imagePreviews.map((src, i) => (
@@ -101,7 +110,7 @@ export default function CommunityPage() {
                   <input type="file" accept="image/*" multiple hidden onChange={pickImages} />
                 </label>
                 <button className="btn-primary" disabled={!postBody.trim() || createPost.isPending} onClick={() => createPost.mutate()}>
-                  <Plus size={14} /> {createPost.isPending ? 'Posting…' : 'Post'}
+                  <Plus size={14} /> {createPost.isPending ? (uploadPct != null ? `Uploading… ${uploadPct}%` : 'Posting…') : 'Post'}
                 </button>
               </div>
             </div>
@@ -127,8 +136,9 @@ export default function CommunityPage() {
             <h3 className="font-semibold text-sm flex items-center gap-1.5 mb-3"><Users size={15} className="text-accent" /> Groups</h3>
             <div className="space-y-2">
               {groups.slice(0, 6).map((g) => (
-                <Link key={g.slug} to={`/groups/${g.slug}`} className="block text-sm text-slate-300 hover:text-accent-soft">
-                  {g.name} <span className="text-xs text-slate-500">· {g.memberCount} members</span>
+                <Link key={g.slug} to={`/groups/${g.slug}`} className="flex items-center gap-2 text-sm text-slate-300 hover:text-accent-soft">
+                  {g.coverUrl && <img src={mediaUrl(g.coverUrl)} alt="" className="w-10 h-10 rounded-lg object-cover shrink-0" loading="lazy" />}
+                  <span className="min-w-0 truncate">{g.name} <span className="text-xs text-slate-500">· {g.memberCount} members</span></span>
                 </Link>
               ))}
               {!groups.length && <p className="text-xs text-slate-500">No groups yet.</p>}
@@ -161,13 +171,38 @@ function CreateGroupButton() {
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ name: '', description: '' });
+  const [cover, setCover] = useState<File | null>(null);
+  const [coverPreview, setCoverPreview] = useState<string | null>(null);
+
+  const pickCover = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (!f) return;
+    if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(f.type)) {
+      toast('Cover must be a JPEG, PNG, WebP or GIF image', 'error');
+      return;
+    }
+    if (f.size > 8 * 1024 * 1024) { toast('Cover image must be under 8MB', 'error'); return; }
+    if (coverPreview) URL.revokeObjectURL(coverPreview);
+    setCover(f);
+    setCoverPreview(URL.createObjectURL(f));
+  };
 
   const create = useMutation({
-    mutationFn: () => api.post('/community/groups', form),
+    mutationFn: () => {
+      const fd = new FormData();
+      fd.append('name', form.name);
+      fd.append('description', form.description);
+      if (cover) fd.append('cover', cover);
+      return api.post('/community/groups', fd);
+    },
     onSuccess: () => {
       toast('Group created!', 'success');
       qc.invalidateQueries({ queryKey: ['groups'] });
       setOpen(false);
+      setCover(null);
+      setCoverPreview(null);
+      setForm({ name: '', description: '' });
     },
     onError: (e) => toast(getErrorMessage(e), 'error'),
   });
@@ -178,8 +213,18 @@ function CreateGroupButton() {
     <div className="mt-3 space-y-2">
       <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Group name" className="input" />
       <textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="What is this group about?" rows={2} className="input" />
+      <label className="btn-secondary w-full text-xs cursor-pointer">
+        <ImagePlus size={13} /> {cover ? 'Change cover image' : 'Add cover image (optional)'}
+        <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden onChange={pickCover} />
+      </label>
+      {coverPreview && (
+        <div className="relative">
+          <img src={coverPreview} alt="Group cover preview" className="w-full aspect-[16/6] object-cover rounded-lg" />
+          <button onClick={() => { setCover(null); setCoverPreview(null); }} className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-rose-500 text-white text-sm leading-none" aria-label="Remove cover image">×</button>
+        </div>
+      )}
       <div className="flex gap-2">
-        <button className="btn-primary flex-1 text-xs" disabled={!form.name.trim() || create.isPending} onClick={() => create.mutate()}>Create</button>
+        <button className="btn-primary flex-1 text-xs" disabled={!form.name.trim() || create.isPending} onClick={() => create.mutate()}>{create.isPending ? 'Creating…' : 'Create'}</button>
         <button className="btn-secondary text-xs" onClick={() => setOpen(false)}>Cancel</button>
       </div>
     </div>

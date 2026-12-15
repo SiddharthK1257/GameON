@@ -57,7 +57,7 @@ export default function WishlistPage() {
           const dropped = g.priceAtAdd != null && !g.isFree && final < g.priceAtAdd;
           return (
             <div key={g._id} className="card p-3 flex items-center gap-3">
-              <Link to={`/games/${g.slug}`} className="w-32 aspect-[16/9] rounded-lg overflow-hidden bg-ink-800 shrink-0">
+              <Link to={`/games/${g.slug}`} className="w-24 sm:w-32 aspect-[16/9] rounded-lg overflow-hidden bg-ink-800 shrink-0">
                 {g.coverUrl && <img src={g.coverUrl} alt={g.title} className="w-full h-full object-cover" loading="lazy" />}
               </Link>
               <div className="flex-1 min-w-0">

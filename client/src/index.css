@@ -20,6 +20,17 @@
   body {
     @apply text-slate-200 font-sans;
     background-color: var(--go-bg-deep);
+    /* prevent decorative absolutes (Santa, glows) causing horizontal scroll
+       on phones; `clip` (unlike hidden) does not break position: sticky */
+    overflow-x: clip;
+  }
+  /* Touch devices: 16px inputs stop iOS Safari focus-zoom; roomier buttons */
+  @media (pointer: coarse) {
+    .input { font-size: 16px; }
+    .btn { padding-top: 0.65rem; padding-bottom: 0.65rem; }
+  }
+  @media (max-width: 640px) {
+    .card { border-radius: 0.85rem; }
   }
   ::selection {
     @apply bg-accent/40 text-white;

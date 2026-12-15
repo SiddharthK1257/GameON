@@ -53,7 +53,7 @@ export default function CartPage() {
         <div className="space-y-3">
           {cart.items.map((i) => (
             <div key={i.gameId} className="card p-3 flex items-center gap-3">
-              <Link to={`/games/${i.slug}`} className="w-28 aspect-[16/9] rounded-lg overflow-hidden bg-ink-800 shrink-0">
+              <Link to={`/games/${i.slug}`} className="w-20 sm:w-28 aspect-[16/9] rounded-lg overflow-hidden bg-ink-800 shrink-0">
                 {i.coverUrl && <img src={i.coverUrl} alt={i.title} className="w-full h-full object-cover" />}
               </Link>
               <div className="flex-1 min-w-0">
