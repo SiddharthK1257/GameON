@@ -7,9 +7,9 @@ function poolConfig(database) {
   return {
     host: process.env.DB_HOST || '127.0.0.1',
     port: Number(process.env.DB_PORT) || 3306,
-    user: process.env.DB_USER || 'root',
+    user: process.env.DB_USER || process.env.DB_USERNAME || 'root',
     password: process.env.DB_PASSWORD || '',
-    database,
+    database: database || process.env.DB_NAME || process.env.DB_DATABASE || 'gameon',
     waitForConnections: true,
     connectionLimit: 10,
     queueLimit: 0,
@@ -35,7 +35,7 @@ function poolConfig(database) {
 // Creates the database (if needed), builds the connection pool and applies
 // the versioned schema (CREATE TABLE IF NOT EXISTS — safe on every boot).
 export async function connectDB() {
-  const dbName = process.env.DB_NAME || 'gameon';
+  const dbName = process.env.DB_NAME || process.env.DB_DATABASE || 'gameon';
   if (!/^[A-Za-z0-9_]+$/.test(dbName)) throw new Error(`Invalid DB_NAME: ${dbName}`);
 
   const bootstrap = await mysql.createConnection(poolConfig(undefined));
