@@ -16,20 +16,11 @@ services:
         value: production
       - key: CLIENT_URL
         value: https://game-on-three-rho.vercel.app
-      # Hosted MySQL (required — there is no MongoDB anymore)
-      - key: DB_HOST
+      # Turso (libSQL) — the only application database. Set both values in
+      # the Render dashboard; sync:false means they are never stored in git.
+      - key: TURSO_DATABASE_URL
         sync: false
-      - key: DB_PORT
-        value: "4000"
-      - key: DB_USER
-        sync: false
-      - key: DB_PASSWORD
-        sync: false
-      - key: DB_NAME
-        sync: false
-      - key: DB_SSL
-        value: "true"
-      - key: DB_SSL_CA
+      - key: TURSO_AUTH_TOKEN
         sync: false
       - key: JWT_SECRET
         generateValue: true

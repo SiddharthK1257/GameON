@@ -6,9 +6,30 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import mysql from 'mysql2/promise';
+import { createClient } from '@libsql/client';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '../..');
+// Turso mode: --turso flag or TURSO_DATABASE_URL set (redacted target print).
+if (process.argv.includes('--turso') || process.env.TURSO_DATABASE_URL) {
+  const url = process.env.TURSO_DATABASE_URL || `file:${path.join(root, 'database/local.db').replace(/\\/g, '/')}`;
+  const shown = url.startsWith('file:') ? url : url.replace(/^libsql:\/\//, 'https://').split('/')[2];
+  console.log(`[check-db] Turso/libSQL ${shown}`);
+  const c = createClient({ url, authToken: process.env.TURSO_AUTH_TOKEN || undefined });
+  try {
+    const [ver] = [await c.execute("SELECT libsql_version() AS v").catch(() => ({ rows: [{ v: 'n/a' }] }))];
+    console.log(`[check-db] connected, libsql version: ${ver.rows[0].v}`);
+    const t = await c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name");
+    console.log(`[check-db] ${t.rows.length} tables`);
+    for (const row of t.rows) {
+      const n = await c.execute(`SELECT COUNT(*) AS c FROM \`${String(row.name).replace(/`/g, '')}\``);
+      console.log(`  ${row.name}: ${n.rows[0].c}`);
+    }
+  } finally { c.close(); }
+  console.log('[check-db] OK (read-only, nothing written)');
+  process.exit(0);
+}
+
 const envPath = process.argv[2]
   ? path.resolve(process.argv[2])
   : process.env.DB_HOST
