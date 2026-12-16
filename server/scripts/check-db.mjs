@@ -11,7 +11,9 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '../..');
 const envPath = process.argv[2]
   ? path.resolve(process.argv[2])
-  : [path.join(root, '.tidb.env'), path.join(root, 'server/.env')].find((p) => fs.existsSync(p));
+  : process.env.DB_HOST
+    ? null // explicit shell env (e.g. TiDB test) wins over local server/.env
+    : [path.join(root, '.tidb.env'), path.join(root, 'server/.env')].find((p) => fs.existsSync(p));
 
 function parseEnv(file) {
   const out = {};
