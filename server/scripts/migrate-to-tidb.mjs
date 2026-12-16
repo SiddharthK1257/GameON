@@ -68,6 +68,12 @@ if (dryRun) {
 
 const tgtCfg = cfg(tgtRaw, { sslDefault: true });
 console.log(`[migrate] target ${tgtCfg.host}:${tgtCfg.port}/${tgtCfg.database} (TiDB, TLS on)`);
+{ // TiDB may not have the database yet: create it before connecting to it.
+  const { database, ...noDb } = tgtCfg;
+  const boot = await mysql.createConnection(noDb);
+  await boot.execute(`CREATE DATABASE IF NOT EXISTS \`${database}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
+  await boot.end();
+}
 const tgt = await mysql.createConnection(tgtCfg);
 await initSchema(tgt); // CREATE TABLE IF NOT EXISTS — TiDB-safe DDL from schema.js
 await tgt.query('SET FOREIGN_KEY_CHECKS=0');
