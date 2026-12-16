@@ -9,7 +9,7 @@
     <img src="https://img.shields.io/badge/Vite-6-646CFF?style=flat-square&logo=vite&logoColor=white" alt="Vite" />
     <img src="https://img.shields.io/badge/Tailwind_CSS-3-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white" alt="Tailwind CSS" />
     <img src="https://img.shields.io/badge/Node.js-Express_5-339933?style=flat-square&logo=nodedotjs&logoColor=white" alt="Express 5" />
-    <img src="https://img.shields.io/badge/MySQL-MySQL2-4479A1?style=flat-square&logo=mysql&logoColor=white" alt="MySQL" />
+    <img src="https://img.shields.io/badge/Turso-libSQL-4FF8B3?style=flat-square&logo=sqlite&logoColor=black" alt="Turso" />
     <img src="https://img.shields.io/badge/Socket.IO-4-010101?style=flat-square&logo=socketdotio&logoColor=white" alt="Socket.IO" />
   </p>
 </div>
@@ -18,7 +18,7 @@
 
 ## Overview
 
-**GameON** is a full-stack digital gaming marketplace built with React, TypeScript, Express, MySQL, and Socket.IO. It delivers a Steam/Epic-inspired storefront experience with 170+ catalogued games, genre spotlight artwork across 18 categories, personalized discovery queues and recommendations, cart & coupon checkout, a personal game library, community hubs, real-time messaging, and an admin console.
+**GameON** is a full-stack digital gaming marketplace built with React, TypeScript, Express, Turso (libSQL), and Socket.IO. It delivers a Steam/Epic-inspired storefront experience with 170+ catalogued games, genre spotlight artwork across 18 categories, personalized discovery queues and recommendations, cart & coupon checkout, a personal game library, community hubs, real-time messaging, and an admin console.
 
 ---
 
@@ -49,7 +49,7 @@
 | Layer | Technologies |
 | :--- | :--- |
 | **Frontend** | React 18, TypeScript, Vite 6, Tailwind CSS, React Router v6, TanStack React Query, Zustand, Axios, Framer Motion, Lucide React, `dashjs`, Socket.IO Client |
-| **Backend** | Node.js (ESM), Express 5, MySQL 8 (mysql2 pooled), Socket.IO, JWT, `bcryptjs`, Multer, Helmet, Zod |
+| **Backend** | Node.js (ESM), Express 5, Turso/libSQL (`@libsql/client`), Socket.IO, JWT, `bcryptjs`, Multer, Helmet, Zod |
 
 ---
 
@@ -63,13 +63,13 @@ GameON/
 │       ├── components/      # UI cards, layout, navbar, search, media players, seasonal effects
 │       ├── lib/             # Axios client, auth store, theme store, socket, types
 │       └── pages/           # Store, Categories, GameDetail, Discover, Library, Cart, Checkout, Admin, etc.
-├── server/                  # Express + MySQL + Socket.IO backend
+├── server/                  # Express + Turso/libSQL + Socket.IO backend
 │   ├── seed/.steam-cache/   # Cached Steam appdetails media metadata for fast seeding
 │   └── src/
-│       ├── config/          # MySQL connection pool & schema bootstrap (db.js)
+│       ├── config/          # Turso/libSQL client & adapter (db.js)
 │       ├── controllers/     # Auth & user account controllers
 │       ├── middleware/      # JWT auth, error handling, sanitization, Multer uploads
-│       ├── models/          # MySQL model definitions (Game, Category, User, Order, Cart, Library, etc.)
+│       ├── models/          # Turso model definitions (Game, Category, User, Order, Cart, Library, etc.)
 │       ├── routes/          # Modular REST API routes (/api/*)
 │       ├── seed/            # Catalog, database seeder & diagnostic scripts
 │       └── services/        # Game helpers, review aggregation, Socket.IO realtime
@@ -84,7 +84,7 @@ GameON/
 ### Prerequisites
 - **Node.js** 18+ (tested with Node 26)
 - **npm**
-- A running **MySQL 8** server (local or hosted) — the app creates the `gameon` database and all tables on first boot
+- No database server needed locally -- the app uses an embedded libSQL file (`database/local.db`, created automatically) or a Turso cloud database via `TURSO_DATABASE_URL`/`TURSO_AUTH_TOKEN`
 
 ### 1. Clone & Install Dependencies
 
@@ -107,11 +107,11 @@ Key variables in `server/.env`:
 NODE_ENV=development
 PORT=4000
 CLIENT_URL=http://localhost:5173
-DB_HOST=127.0.0.1
-DB_PORT=3306
-DB_USER=root
-DB_PASSWORD=change-me
-DB_NAME=gameon
+# Turso: leave unset locally for the embedded database/local.db file.
+# Production (Render dashboard): TURSO_DATABASE_URL=libsql://... and
+# TURSO_AUTH_TOKEN=... (never commit real values)
+TURSO_DATABASE_URL=
+TURSO_AUTH_TOKEN=
 JWT_SECRET=change-me-to-a-long-random-string
 JWT_EXPIRES_IN=7d
 ADMIN_EMAIL=admin@gameon.dev
@@ -134,6 +134,7 @@ npm --workspace=client run dev
 
 - **Frontend**: `http://localhost:5173`
 - **Backend API**: `http://localhost:4000` (Production Render API: `https://gameon-lr4t.onrender.com`)
+- **Database**: Turso/libSQL -- local file `database/local.db` by default; production via `TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN` in the Render dashboard
 - **Health Check**: `GET http://localhost:4000/api/health`
 
 ### Deployment Notes (Render Backend + Frontend Hosting)
