@@ -1,62 +1,91 @@
-import mysql from 'mysql2/promise';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createClient } from '@libsql/client';
 import { initSchema } from '../db/schema.js';
 
-let pool = null;
+// Turso (libSQL) is the only application database. Production uses
+// TURSO_DATABASE_URL + TURSO_AUTH_TOKEN from the environment (Render).
+// Local development defaults to an embedded file database so the app runs
+// with zero configuration: file:database/local.db next to this repo.
+let client = null;
 
-function poolConfig(database) {
+function fmtLocalDateTime(d) {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
+// libSQL accepts string | number | bigint | null | Uint8Array; normalize
+// mysql2-era params (Date, boolean, plain objects) to those.
+function toArg(v) {
+  if (v === undefined || v === null) return null;
+  if (v instanceof Date) return fmtLocalDateTime(v);
+  if (typeof v === 'boolean') return v ? 1 : 0;
+  if (typeof v === 'bigint') return v;
+  if (typeof v === 'number' || typeof v === 'string') return v;
+  if (v instanceof Uint8Array) return v;
+  return JSON.stringify(v);
+}
+
+function plainRows(result) {
+  return result.rows.map((row) => {
+    const out = {};
+    for (const col of result.columns) {
+      const v = row[col];
+      out[col] = typeof v === 'bigint' ? (v >= BigInt(-Number.MAX_SAFE_INTEGER) && v <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(v) : String(v)) : v;
+    }
+    return out;
+  });
+}
+
+function isRead(sql) {
+  return /^\s*(SELECT|WITH|PRAGMA|EXPLAIN)\b/i.test(sql);
+}
+
+// Adapter exposing the mysql2-shaped surface the model layer was built on:
+// query/execute -> [rows] for reads, [{ insertId, affectedRows }] for writes.
+function makeAdapter(c) {
+  async function run(sql, params = []) {
+    const result = await c.execute({ sql, args: params.map(toArg) });
+    if (isRead(sql)) return [plainRows(result)];
+    return [{ insertId: Number(result.lastInsertRowid ?? 0), affectedRows: Number(result.rowsAffected ?? 0) }];
+  }
   return {
-    host: process.env.DB_HOST || '127.0.0.1',
-    port: Number(process.env.DB_PORT) || 3306,
-    user: process.env.DB_USER || process.env.DB_USERNAME || 'root',
-    password: process.env.DB_PASSWORD || '',
-    database: database || process.env.DB_NAME || process.env.DB_DATABASE || 'gameon',
-    waitForConnections: true,
-    connectionLimit: 10,
-    queueLimit: 0,
-    // BIGINT primary keys come back as strings so 64-bit ids never lose
-    // precision; INT/DATE/JSON columns are converted by the model layer.
-    supportBigNumbers: true,
-    bigNumberStrings: true,
-    dateStrings: false,
-    decimalNumbers: true,
-    charset: 'utf8mb4',
-    connectTimeout: 20000,
-    // Hosted MySQL providers (Aiven, PlanetScale, TiDB Cloud, …) require
-    // TLS with certificate verification. Set DB_SSL=true; if the provider
-    // uses its own CA (Aiven does), also set DB_SSL_CA to its PEM certificate
-    // (with literal \n escapes is fine). Without DB_SSL_CA, Node verifies
-    // against public roots.
-    ...(process.env.DB_SSL === 'true'
-      ? { ssl: process.env.DB_SSL_CA ? { ca: process.env.DB_SSL_CA.replace(/\\n/g, '\n') } : {} }
-      : {}),
+    query: run,
+    execute: run,
+    raw: c,
   };
 }
 
-// Creates the database (if needed), builds the connection pool and applies
-// the versioned schema (CREATE TABLE IF NOT EXISTS — safe on every boot).
 export async function connectDB() {
-  const dbName = process.env.DB_NAME || process.env.DB_DATABASE || 'gameon';
-  if (!/^[A-Za-z0-9_]+$/.test(dbName)) throw new Error(`Invalid DB_NAME: ${dbName}`);
-
-  const bootstrap = await mysql.createConnection(poolConfig(undefined));
-  try {
-    await bootstrap.execute(
-      `CREATE DATABASE IF NOT EXISTS \`${dbName}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`,
-    );
-  } finally {
-    await bootstrap.end();
+  let url = process.env.TURSO_DATABASE_URL || 'file:database/local.db';
+  const authToken = process.env.TURSO_AUTH_TOKEN || undefined;
+  if (url.startsWith('file:')) {
+    const filePath = url.slice('file:'.length);
+    if (filePath && filePath !== ':memory:') {
+      // Resolve relative file DBs against the repo root so root-level and
+      // npm-workspace launches share one local database.
+      const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+      const abs = path.isAbsolute(filePath) ? filePath : path.join(repoRoot, filePath);
+      fs.mkdirSync(path.dirname(abs), { recursive: true });
+      url = `file:${abs.replace(/\\/g, '/')}`;
+    }
   }
-
-  pool = mysql.createPool(poolConfig(dbName));
+  client = createClient({ url, authToken });
+  const pool = makeAdapter(client);
+  await pool.query('PRAGMA foreign_keys = ON');
+  if (url.startsWith('file:')) await pool.query('PRAGMA journal_mode = WAL');
   await initSchema(pool);
-  const [rows] = await pool.query('SELECT COUNT(*) AS tables_count FROM information_schema.tables WHERE table_schema = DATABASE()');
-  console.log(`[db] connected to MySQL ${process.env.DB_HOST || '127.0.0.1'}:${process.env.DB_PORT || 3306}/${dbName} (${rows[0].tables_count} tables)`);
-  return 'mysql';
+  const [rows] = await pool.query(
+    "SELECT COUNT(*) AS tables_count FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'");
+  const host = url.replace(/^libsql:\/\//, 'https://').split('/')[2] || url;
+  console.log(`[db] connected to Turso/libSQL ${host} (${rows[0].tables_count} tables)`);
+  return 'turso';
 }
 
 export function getPool() {
-  if (!pool) throw new Error('Database pool not initialized — call connectDB() first');
-  return pool;
+  if (!client) throw new Error('Database client not initialized — call connectDB() first');
+  return makeAdapter(client);
 }
 
 // Parameterized query helper used by the model layer and ad-hoc stats queries.
@@ -66,8 +95,8 @@ export async function query(sql, params = []) {
 }
 
 export async function disconnectDB() {
-  if (pool) {
-    await pool.end();
-    pool = null;
+  if (client) {
+    client.close();
+    client = null;
   }
 }

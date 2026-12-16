@@ -12,7 +12,7 @@ async function syncGameCategories(doc) {
     doc.categorySlugs,
   );
   for (const c of cats) {
-    await query('INSERT IGNORE INTO game_categories (game_id, category_id) VALUES (?, ?)', [doc._id, c.id]);
+    await query('INSERT OR IGNORE INTO game_categories (game_id, category_id) VALUES (?, ?)', [doc._id, c.id]);
   }
 }
 

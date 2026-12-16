@@ -30,12 +30,11 @@ const Order = defineModel({
     // items[].unitPrice/title snapshots live in items_json.
     async popularGames(limit = 8) {
       const rows = await query(
-        `SELECT JSON_UNQUOTE(JSON_EXTRACT(jt.item, '$.game')) AS gameId,
-                JSON_UNQUOTE(JSON_EXTRACT(jt.item, '$.title')) AS title,
+        `SELECT json_extract(je.value, '$.game') AS gameId,
+                json_extract(je.value, '$.title') AS title,
                 COUNT(*) AS units,
-                COALESCE(SUM(CAST(JSON_EXTRACT(jt.item, '$.unitPrice') AS UNSIGNED)), 0) AS revenue
-           FROM orders o
-           JOIN JSON_TABLE(o.items_json, '$[*]' COLUMNS (item JSON PATH '$')) jt
+                COALESCE(SUM(CAST(json_extract(je.value, '$.unitPrice') AS INTEGER)), 0) AS revenue
+           FROM orders o, json_each(o.items_json) je
           WHERE o.status = 'paid'
           GROUP BY gameId, title
           ORDER BY units DESC
@@ -48,11 +47,10 @@ const Order = defineModel({
     async trendingCategories(limit = 8) {
       const rows = await query(
         `SELECT c.slug AS _id, COUNT(*) AS units
-           FROM orders o
-           JOIN JSON_TABLE(o.items_json, '$[*]' COLUMNS (gid VARCHAR(32) PATH '$.game')) jt
-           JOIN games g ON g.id = CAST(jt.gid AS UNSIGNED)
-           JOIN JSON_TABLE(g.category_slugs_json, '$[*]' COLUMNS (slug VARCHAR(80) PATH '$')) ct
-           JOIN categories c ON c.slug = ct.slug COLLATE utf8mb4_unicode_ci
+           FROM orders o, json_each(o.items_json) jt
+           JOIN games g ON g.id = CAST(json_extract(jt.value, '$.game') AS INTEGER)
+           JOIN json_each(g.category_slugs_json) ct
+           JOIN categories c ON c.slug = CAST(ct.value AS TEXT)
           WHERE o.status = 'paid'
           GROUP BY c.slug
           ORDER BY units DESC

@@ -1,4 +1,4 @@
-// Minimal MySQL-backed model layer.
+// Minimal Turso (SQLite/libSQL)-backed model layer.
 //
 // Every model is declared with a field map (docField -> column + type) and
 // gets the same async surface the old Mongoose models exposed
@@ -88,7 +88,8 @@ function fromRowValue(def, v) {
       return parsed === undefined ? clone(defaultOf(def) ?? null) : parsed;
     }
     case 'id': return String(v);
-    default: return v; // string / Date (mysql2 already returns Date for DATETIME)
+    case 'date': return v instanceof Date ? v : new Date(v);
+    default: return v; // string (libSQL TEXT timestamps are converted at materialize)
   }
 }
 
@@ -116,8 +117,8 @@ function conditionSql(config, field, value, params) {
     const def = fieldDef(config, root);
     if (!def || def.type !== 'json') return { sql: '1=0', params };
     const p = ID_SUBFIELDS.has(sub) || def.subIdFields?.includes(sub) ? String(value?._id ?? value) : value;
-    params.push(JSON.stringify({ [sub]: p }));
-    return { sql: `JSON_CONTAINS(\`${def.col}\`, CAST(? AS JSON))`, params };
+    params.push(p);
+    return { sql: `EXISTS (SELECT 1 FROM json_each(\`${def.col}\`) je WHERE CAST(json_extract(je.value, '$.${sub}') AS TEXT) = CAST(? AS TEXT))`, params };
   }
 
   // Primary key (not a declared field — maps to the `id` column).
@@ -150,17 +151,17 @@ function conditionSql(config, field, value, params) {
   if (value instanceof RegExp) {
     if (def.type === 'json' && def.jsonArray) {
       params.push(likeParamFromRegExp(value));
-      return { sql: `EXISTS (SELECT 1 FROM JSON_TABLE(\`${def.col}\`, '$[*]' COLUMNS (v VARCHAR(255) PATH '$')) jt WHERE jt.v LIKE ? ESCAPE '\\\\')`, params };
+      return { sql: `EXISTS (SELECT 1 FROM json_each(\`${def.col}\`) je WHERE CAST(je.value AS TEXT) LIKE ? ESCAPE '\\')`, params };
     }
     params.push(likeParamFromRegExp(value));
-    return { sql: `${colOf(config, field)} LIKE ? ESCAPE '\\\\'`, params };
+    return { sql: `${colOf(config, field)} LIKE ? ESCAPE '\\'`, params };
   }
   if (value === null) return { sql: `${colOf(config, field)} IS NULL`, params };
   if (Array.isArray(value)) {
     // equality against an array column matches "contains any"
     if (def.type === 'json' && def.jsonArray) {
-      params.push(JSON.stringify(value.map(String)));
-      return { sql: `JSON_OVERLAPS(\`${def.col}\`, CAST(? AS JSON))`, params };
+      params.push(...value.map(String));
+      return { sql: `EXISTS (SELECT 1 FROM json_each(\`${def.col}\`) je WHERE CAST(je.value AS TEXT) IN (${value.map(() => 'CAST(? AS TEXT)').join(',')}))`, params };
     }
     if (!value.length) return { sql: '1=0', params };
     params.push(...value.map((v) => toParam(def, v)));
@@ -170,8 +171,8 @@ function conditionSql(config, field, value, params) {
     return opsSql({ col: colOf(config, field), def }, value, params, config);
   }
   if (def.type === 'json' && def.jsonArray) {
-    params.push(JSON.stringify(String(value)));
-    return { sql: `JSON_CONTAINS(\`${def.col}\`, CAST(? AS JSON))`, params };
+    params.push(String(value));
+    return { sql: `EXISTS (SELECT 1 FROM json_each(\`${def.col}\`) je WHERE CAST(je.value AS TEXT) = CAST(? AS TEXT))`, params };
   }
   params.push(toParam(def, value));
   return { sql: `${colOf(config, field)} = ?`, params };
@@ -187,8 +188,10 @@ function opsSql(target, value, params, config) {
       const list = Array.isArray(v) ? v : [v];
       if (def?.type === 'json' && def.jsonArray) {
         if (!list.length) { parts.push(op === '$in' ? '1=0' : '1=1'); continue; }
-        params.push(JSON.stringify(list.map(String)));
-        parts.push(op === '$in' ? `JSON_OVERLAPS(${col}, CAST(? AS JSON))` : `NOT JSON_OVERLAPS(${col}, CAST(? AS JSON))`);
+        params.push(...list.map(String));
+        parts.push(op === '$in'
+          ? `EXISTS (SELECT 1 FROM json_each(${col}) je WHERE CAST(je.value AS TEXT) IN (${list.map(() => 'CAST(? AS TEXT)').join(',')}))`
+          : `${col} IS NOT NULL AND NOT EXISTS (SELECT 1 FROM json_each(${col}) je WHERE CAST(je.value AS TEXT) IN (${list.map(() => 'CAST(? AS TEXT)').join(',')}))`);
         continue;
       }
       if (!list.length) { parts.push(op === '$in' ? '1=0' : '1=1'); continue; }
@@ -201,25 +204,29 @@ function opsSql(target, value, params, config) {
       for (const item of list) {
         if (item && typeof item === 'object' && item.$elemMatch) {
           const spec = item.$elemMatch;
-          const obj = {};
-          for (const [k, val] of Object.entries(spec)) obj[k] = ID_SUBFIELDS.has(k) ? String(val?._id ?? val) : val;
-          params.push(JSON.stringify(obj));
-          parts.push(`JSON_CONTAINS(${col}, CAST(? AS JSON))`);
+          const conds = [];
+          for (const [k, val] of Object.entries(spec)) {
+            params.push(ID_SUBFIELDS.has(k) ? String(val?._id ?? val) : val);
+            conds.push(`CAST(json_extract(je.value, '$.${k}') AS TEXT) = CAST(? AS TEXT)`);
+          }
+          parts.push(`EXISTS (SELECT 1 FROM json_each(${col}) je WHERE ${conds.join(' AND ')})`);
         } else {
-          params.push(JSON.stringify(String(item)));
-          parts.push(`JSON_CONTAINS(${col}, CAST(? AS JSON))`);
+          params.push(String(item));
+          parts.push(`EXISTS (SELECT 1 FROM json_each(${col}) je WHERE CAST(je.value AS TEXT) = CAST(? AS TEXT))`);
         }
       }
       continue;
     }
     if (op === '$elemMatch') {
-      const obj = {};
-      for (const [k, val] of Object.entries(v)) obj[k] = ID_SUBFIELDS.has(k) ? String(val?._id ?? val) : val;
-      params.push(JSON.stringify(obj));
-      parts.push(`JSON_CONTAINS(${col}, CAST(? AS JSON))`);
+      const conds = [];
+      for (const [k, val] of Object.entries(v)) {
+        params.push(ID_SUBFIELDS.has(k) ? String(val?._id ?? val) : val);
+        conds.push(`CAST(json_extract(je.value, '$.${k}') AS TEXT) = CAST(? AS TEXT)`);
+      }
+      parts.push(`EXISTS (SELECT 1 FROM json_each(${col}) je WHERE ${conds.join(' AND ')})`);
       continue;
     }
-    if (op === '$size') { parts.push(`JSON_LENGTH(${col}) = ?`); params.push(Number(v)); continue; }
+    if (op === '$size') { parts.push(`json_array_length(${col}) = ?`); params.push(Number(v)); continue; }
     if (op === '$exists') { parts.push(v ? `${col} IS NOT NULL` : `${col} IS NULL`); continue; }
     if (op === '$ne') {
       if (v === null) { parts.push(`${col} IS NOT NULL`); continue; }
@@ -228,7 +235,7 @@ function opsSql(target, value, params, config) {
     if (op === '$regex') {
       const src = v instanceof RegExp ? v.source : String(v);
       const term = src.replace(/\\(.)/g, '$1').replace(/[%_\\]/g, '\\$&');
-      params.push(`%${term}%`); parts.push(`${col} LIKE ? ESCAPE '\\\\'`); continue;
+      params.push(`%${term}%`); parts.push(`${col} LIKE ? ESCAPE '\\'`); continue;
     }
     const sqlOp = { $gt: '>', $gte: '>=', $lt: '<', $lte: '<=' }[op];
     if (sqlOp) { params.push(toParam(def, v)); parts.push(`${col} ${sqlOp} ?`); continue; }
@@ -276,7 +283,7 @@ function orderSql(config, sortSpec) {
     if (field === 'updatedAt') { parts.push(`\`updated_at\` ${d}`); continue; }
     const def = fieldDef(config, field);
     if (!def) continue;
-    if (def.type === 'json' && def.jsonArray) parts.push(`COALESCE(JSON_LENGTH(\`${def.col}\`), 0) ${d}`);
+    if (def.type === 'json' && def.jsonArray) parts.push(`COALESCE(json_array_length(\`${def.col}\`), 0) ${d}`);
     else parts.push(`\`${def.col}\` ${d}`);
   }
   return parts.length ? `ORDER BY ${parts.join(', ')}` : '';
@@ -338,11 +345,12 @@ function materialize(config, row, { hidden = new Set() } = {}) {
     if (def.hidden && !hidden.has(field)) continue;
     doc[field] = fromRowValue(def, row[def.col]);
   }
+  const asDate = (v) => (v === null || v === undefined ? null : v instanceof Date ? v : new Date(v));
   if (config.timestamps !== false) {
-    doc.createdAt = row.created_at ?? null;
-    doc.updatedAt = row.updated_at ?? null;
+    doc.createdAt = asDate(row.created_at);
+    doc.updatedAt = asDate(row.updated_at);
   } else if (config.createdAtOnly) {
-    doc.createdAt = row.created_at ?? null;
+    doc.createdAt = asDate(row.created_at);
   }
   return decorate(config, doc);
 }
@@ -415,7 +423,7 @@ async function saveDoc(config, doc, { isNew }, _opts) {
     if (config.timestamps !== false || config.createdAtOnly) {
       const tsCols = config.timestamps !== false ? 'created_at, updated_at' : 'created_at';
       const [rows] = await getPool().query(`SELECT ${tsCols} FROM \`${config.table}\` WHERE id = ?`, [doc._id]);
-      if (rows[0]) { doc.createdAt = rows[0].created_at; if ('updated_at' in rows[0]) doc.updatedAt = rows[0].updated_at; }
+      if (rows[0]) { const asDate = (v) => (v === null || v === undefined ? null : v instanceof Date ? v : new Date(v)); doc.createdAt = asDate(rows[0].created_at); if ('updated_at' in rows[0]) doc.updatedAt = asDate(rows[0].updated_at); }
     }
   } else {
     if (config.timestamps !== false) { doc.updatedAt = new Date(); cols.push('`updated_at` = ?'); params.push(doc.updatedAt); }
@@ -705,7 +713,7 @@ export function defineModel(config) {
     static async deleteOne(filter) {
       const params = [];
       const where = buildWhere(config, filter || {}, params);
-      const [res] = await getPool().query(`DELETE FROM \`${config.table}\` ${where} LIMIT 1`, params);
+      const [res] = await getPool().query(`DELETE FROM \`${config.table}\` WHERE \`id\` IN (SELECT \`id\` FROM \`${config.table}\` ${where} LIMIT 1)`, params);
       return { deletedCount: res.affectedRows };
     }
     static async deleteMany(filter = {}) {
