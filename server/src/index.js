@@ -13,7 +13,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
 dotenv.config();
 
-import { connectDB } from './config/db.js';
+import { connectDB, getPool } from './config/db.js';
 import { getAllowedOrigins } from './config/cors.js';
 import { initRealtime } from './services/realtime.js';
 import { notFound, errorHandler } from './middleware/error.js';
@@ -65,10 +65,23 @@ app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '7d' }));
 // reach the query layer
 app.use(sanitize);
 
-// health check
-app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, db: 'mysql', authModes: ['bearer', 'cookie'] });
-});
+// Liveness: the process is up. Never touches the DB, exposes no internals.
+const liveness = (_req, res) => res.json({ ok: true });
+app.get('/health', liveness);
+app.get('/api/health', liveness);
+
+// Readiness: the DB pool answers a ping. 503 (not 200) while it cannot, so
+// Render/load balancers stop routing traffic here instead of failing requests.
+async function readiness(_req, res) {
+  try {
+    await getPool().query('SELECT 1');
+    res.json({ ok: true, db: 'ready' });
+  } catch {
+    res.status(503).json({ ok: false, db: 'unavailable' });
+  }
+}
+app.get('/ready', readiness);
+app.get('/api/ready', readiness);
 
 app.use(optionalAuth);
 

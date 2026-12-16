@@ -3,7 +3,8 @@ import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { SlidersHorizontal, X } from 'lucide-react';
 import { api, formatINR } from '../lib/api';
-import { GameCard, Loading, ErrorState, EmptyState } from '../components/layout';
+import { Loading, ErrorState, EmptyState } from '../components/layout';
+import { GameCard } from '../components/GameCard';
 import type { Game } from '../lib/types';
 
 const SORTS = [

@@ -1,7 +1,8 @@
 import { useParams, Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api';
-import { GameCard, Loading, ErrorState, EmptyState } from '../components/layout';
+import { Loading, ErrorState, EmptyState } from '../components/layout';
+import { GameCard } from '../components/GameCard';
 import type { Game } from '../lib/types';
 
 export default function CategoryPage() {

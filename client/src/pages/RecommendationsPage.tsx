@@ -3,7 +3,8 @@ import { useQuery } from '@tanstack/react-query';
 import { Sparkles, Info } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { Loading, ErrorState, GameCard } from '../components/layout';
+import { Loading, ErrorState } from '../components/layout';
+import { GameCard } from '../components/GameCard';
 import type { RecSection } from '../components/types-extra';
 
 export default function RecommendationsPage() {

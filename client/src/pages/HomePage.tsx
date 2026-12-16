@@ -119,7 +119,8 @@ function RecommendationsTeaser() {
 }
 
 import { useQuery as useQ } from '@tanstack/react-query';
-import { GameCard, Loading } from '../components/layout';
+import { Loading } from '../components/layout';
+import { GameCard } from '../components/GameCard';
 import { useAuth } from '../lib/auth';
 
 function RecTeaserInner() {
